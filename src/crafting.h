@@ -5,7 +5,7 @@
 #include <set>
 #include <vector>
 
-#include "point.h"
+#include "math/point.h"
 #include "ret_val.h"
 #include "type_id.h"
 #include "activity_speed_adapters.h"
@@ -48,7 +48,11 @@ float crafting_speed_multiplier( const Character &who, const recipe &rec, bool )
 float crafting_speed_multiplier( const Character &who, const item &craft,
                                  const bench_location &bench,
                                  std::optional<float> tools_multi_override = std::nullopt );
+auto highest_component_relative_rot( const std::vector<item *> &components ) -> double;
 void complete_craft( Character &who, item &craft );
+
+void set_components( item &of, const std::vector<item *> &used,
+                     const int batch_size, const size_t offset );
 
 namespace crafting
 {
@@ -85,14 +89,14 @@ int charges_for_continuing( int full_charges );
  */
 comp_selection<tool_comp>
 select_tool_component( const std::vector<tool_comp> &tools, int batch, const inventory &map_inv,
-                       const Character *player_with_inv,
+                       Character *player_with_inv,
                        bool can_cancel,
                        const std::string &hotkeys,
                        cost_adjustment adjustment );
 
 comp_selection<tool_comp>
 select_tool_component( const std::vector<tool_comp> &tools, int batch, const inventory &map_inv,
-                       const Character *player_with_inv,
+                       Character *player_with_inv,
                        bool can_cancel = false );
 
 /** Check if character can disassemble an item using the given crafting inventory. */

@@ -113,12 +113,12 @@
     "id": "GOODCARDIO",
     "name": { "str": "Indefatigable" },
     "points": 2,
-    "description": "Whether due to exercise and good diet, or due to a natural propensity to physical endurance, you tire due to physical exertion much less readily than others.  Your maximum stamina and stamina regeneration is 25% higher than usual.",
+    "description": "Whether due to exercise and good diet, or due to a natural propensity to physical endurance, you tire due to physical exertion much less readily than others.  Your maximum stamina and stamina regeneration are 25% higher than usual.",
     "starting_trait": true,
     "valid": false,
     "cancels": [ "BADCARDIO" ],
     "changes_to": [ "GOODCARDIO2" ],
-    "category": [ "FISH", "LUPINE", "MOUSE", "INSECT" ],
+    "category": [ "FISH", "LUPINE", "MOUSE", "INSECT", "ALPHA" ],
     "max_stamina_modifier": 1.25
   },
   {
@@ -141,7 +141,7 @@
     "points": 4,
     "description": "You're just generally quick!  You get a 10% bonus to action points.",
     "starting_trait": true,
-    "category": [ "FISH", "BIRD", "INSECT", "TROGLOBITE", "CHIMERA", "RAPTOR", "MOUSE", "RABBIT" ],
+    "category": [ "FISH", "BIRD", "INSECT", "TROGLOBITE", "CHIMERA", "RAPTOR", "MOUSE", "RABBIT", "ALPHA" ],
     "speed_modifier": 1.1
   },
   {
@@ -160,11 +160,11 @@
     "id": "FASTHEALER",
     "name": { "str": "Fast Healer" },
     "points": 2,
-    "description": "Your wounds heal themselves quicker than usual.  You heal 50% faster whilst asleep, and 20% faster whilst awake.  Your broken limbs also heal twice as fast.",
+    "description": "Your wounds heal themselves quicker than usual.  Sleep and medicine heal you 50% faster, and you even heal a little while awake.  Your broken limbs also heal less poorly without splints.",
     "starting_trait": true,
     "types": [ "HEALING" ],
     "changes_to": [ "FASTHEALER2" ],
-    "category": [ "MEDICAL", "CHIMERA" ],
+    "category": [ "MEDICAL" ],
     "healing_awake": 0.2,
     "healing_resting": 0.5,
     "mending_modifier": 0.5
@@ -192,7 +192,8 @@
     "starting_trait": true,
     "valid": false,
     "cancels": [ "INSOMNIA" ],
-    "category": [ "MOUSE", "INSECT", "RABBIT" ]
+    "category": [ "MOUSE", "INSECT", "RABBIT" ],
+    "mut_enchantments": [ { "values": [ { "value": "SLEEPY", "add": 40 } ] } ]
   },
   {
     "type": "mutation",
@@ -203,7 +204,8 @@
     "prereqs": [ "MET_RAT" ],
     "cancels": [ "INSOMNIA" ],
     "threshreq": [ "THRESH_MOUSE", "THRESH_RABBIT" ],
-    "category": [ "MOUSE", "RABBIT" ]
+    "category": [ "MOUSE", "RABBIT" ],
+    "mut_enchantments": [ { "values": [ { "value": "SLEEPY", "add": 100 } ] } ]
   },
   {
     "type": "mutation",
@@ -214,7 +216,8 @@
     "starting_trait": true,
     "valid": false,
     "cancels": [ "MORE_PAIN", "MORE_PAIN2", "MORE_PAIN3" ],
-    "category": [ "MEDICAL", "CHIMERA" ]
+    "category": [ "MEDICAL", "CHIMERA" ],
+    "mut_enchantments": [ { "values": [ { "value": "PAIN_GAIN", "multiply": -0.33 } ] } ]
   },
   {
     "type": "mutation",
@@ -235,7 +238,8 @@
     "points": 1,
     "description": "Your system is rather tolerant of poisons and toxins, and most will affect you less.",
     "starting_trait": true,
-    "category": [ "INSECT", "SERPENT", "SLIME", "SPIDER", "MEDICAL" ]
+    "category": [ "INSECT", "SERPENT", "SLIME", "SPIDER", "MEDICAL" ],
+    "mut_enchantments": [ { "flags": [ "FOOD_POISON_IMMUNE" ] } ]
   },
   {
     "type": "mutation",
@@ -291,6 +295,7 @@
     "name": { "str": "Durable" },
     "points": 3,
     "description": "You can shrug off almost anything!  You get a 30% bonus to all hit points.",
+    "starting_trait": true,
     "valid": false,
     "cancels": [ "FLIMSY", "FLIMSY2", "FLIMSY3", "GLASSJAW" ],
     "prereqs": [ "TOUGH" ],
@@ -304,6 +309,7 @@
     "name": { "str": "Unbreakable" },
     "points": 4,
     "description": "Nothing can break you!  You get a 40% bonus to all hit points.",
+    "starting_trait": true,
     "valid": false,
     "cancels": [ "FLIMSY", "FLIMSY2", "FLIMSY3", "GLASSJAW" ],
     "prereqs": [ "TOUGH2" ],
@@ -363,8 +369,9 @@
     "points": 1,
     "description": "You are less likely to throw up from food poisoning, alcohol, etc.  If you throw up despite this, you won't suffer any residual nausea.",
     "starting_trait": true,
+    "types": [ "NAUSEA" ],
     "changes_to": [ "NAUSEA" ],
-    "cancels": [ "WEAKSTOMACH" ]
+    "mut_enchantments": [ { "values": [ { "value": "VOMIT_MOD", "multiply": -0.5 } ] } ]
   },
   {
     "type": "mutation",
@@ -427,7 +434,17 @@
     "description": "Whether due to a lifetime of exposure or through simple willpower, it's harder for you to become addicted to substances, and easier to rid yourself of these addictions.",
     "starting_trait": true,
     "valid": false,
-    "cancels": [ "ADDICTIVE" ]
+    "cancels": [ "ADDICTIVE" ],
+    "//": "10800 == 3 hours shorter per intensity, 14400 == 4 hours longer per addition",
+    "mut_enchantments": [
+      {
+        "values": [
+          { "value": "ADDICTION_STRENGTH", "multiply": -0.5 },
+          { "value": "ADDICTION_TIME_PER_ADDITION", "add": 14400 },
+          { "value": "ADDICTION_TIME_PER_INTENSITY", "add": 10800 }
+        ]
+      }
+    ]
   },
   {
     "type": "mutation",
@@ -436,7 +453,7 @@
     "points": 1,
     "description": "Peaceful animals will not run away from you, and even aggressive animals are less likely to attack.  This only applies to natural animals such as woodland creatures.",
     "starting_trait": true,
-    "category": [ "BEAST", "ELFA" ],
+    "category": [ "BEAST", "ELFA", "LUPINE" ],
     "changes_to": [ "ANIMALEMPATH2" ],
     "cancels": [ "ANIMALDISCORD" ]
   },
@@ -529,12 +546,13 @@
     "//": "Can't change the ID as that breaks save-compatibility.",
     "name": { "str": "Scout" },
     "points": 1,
-    "description": "You're an excellent navigator and your ability to recognize distant landmarks is unmatched.  Your sight radius on the overmap extends beyond the normal range.",
+    "description": "You're an excellent navigator and your ability to recognize distant landmarks is unmatched.  Your sight radius on the overmap extends beyond the normal range, and distant details are easier for you to resolve.",
     "valid": false,
     "starting_trait": true,
     "category": [ "BIRD", "MOUSE" ],
     "cancels": [ "MYOPIC", "UNOBSERVANT" ],
-    "overmap_sight": 5
+    "overmap_sight": 5,
+    "local_detail_sight": 10
   },
   {
     "type": "mutation",
@@ -575,12 +593,12 @@
     "id": "KILLER",
     "name": { "str": "Killer Drive" },
     "points": 2,
-    "description": "You derive enjoyment from killing things.  Putting end to life seem to spark some dark satisfaction and thrill, and you crave it every moment.",
+    "description": "You derive enjoyment from killing things.  Putting an end to life seems to spark some dark satisfaction and thrill, and you crave it every moment.",
     "starting_trait": true,
     "valid": false,
     "social_modifiers": { "intimidate": 10 },
     "prereqs": [ "PSYCHOPATH" ],
-    "category": [ "LUPINE" ],
+    "category": [ "CHIMERA" ],
     "cancels": [ "PACIFIST" ],
     "flags": [ "PSYCHOPATH" ]
   },
@@ -693,7 +711,7 @@
     "ugliness": -2,
     "description": "You are a sight to behold.  People who care about such things will react more kindly to you.",
     "starting_trait": true,
-    "category": [ "ALPHA", "FELINE", "LUPINE", "RABBIT" ],
+    "category": [ "FELINE", "LUPINE", "RABBIT" ],
     "cancels": [ "UGLY", "DEFORMED", "DEFORMED2", "DEFORMED3" ],
     "changes_to": [ "BEAUTIFUL" ]
   },
@@ -713,7 +731,7 @@
     "id": "BADCARDIO",
     "name": { "str": "Languorous" },
     "points": -4,
-    "description": "Whether due to lack of exercise and poor diet, or due to a natural disinclination to physical endurance, you tire due to physical exertion much more readily than others.  Your maximum stamina and stamina regeneration is 25% lower than usual.",
+    "description": "Whether due to lack of exercise and poor diet, or due to a natural disinclination to physical endurance, you tire due to physical exertion much more readily than others.  Your maximum stamina and stamina regeneration are 25% lower than usual.",
     "starting_trait": true,
     "valid": false,
     "cancels": [ "GOODCARDIO" ],
@@ -727,14 +745,15 @@
     "description": "Without glasses, your seeing radius is severely reduced!  However, you are guaranteed to start with a pair of glasses.",
     "starting_trait": true,
     "cancels": [ "URSINE_EYE", "EAGLEEYED", "HYPEROPIC" ],
-    "category": [ "BEAST", "TROGLOBITE", "URSINE" ]
+    "category": [ "BEAST", "TROGLOBITE", "URSINE" ],
+    "mut_enchantments": [ { "flags": [ "NEARSIGHTED" ] } ]
   },
   {
     "type": "mutation",
     "id": "SLOWHEALER",
     "name": { "str": "Slow Healer" },
     "points": -2,
-    "description": "Your wounds heal a little slower than most.  Your HP whilst asleep heals at 75% of the regular rate.",
+    "description": "Your wounds heal a little slower than most.  Your HP heals at 75% of the regular rate.",
     "starting_trait": true,
     "types": [ "HEALING" ],
     "healing_resting": -0.25
@@ -744,7 +763,7 @@
     "id": "SLOWHEALER2",
     "name": { "str": "Poor Healer" },
     "points": -4,
-    "description": "Your health recovery is severely impaired.  Your HP whilst asleep heals at 33% of the regular rate.",
+    "description": "Your health recovery is severely impaired.  Your HP heals at 33% of the regular rate.",
     "starting_trait": true,
     "valid": false,
     "purifiable": false,
@@ -756,7 +775,7 @@
     "id": "SLOWHEALER3",
     "name": { "str": "Imperceptive Healer" },
     "points": -8,
-    "description": "Wounds are incredibly dangerous to you, as they barely heal at all.  Your HP whilst asleep heals at 10% of the regular rate.",
+    "description": "Wounds are incredibly dangerous to you, as they barely heal at all.  Your HP heals at 10% of the regular rate.",
     "starting_trait": true,
     "valid": false,
     "purifiable": false,
@@ -780,7 +799,8 @@
     "points": -1,
     "description": "You're quite the heavy sleeper.  Noises are unlikely to wake you up.",
     "changes_to": [ "HEAVYSLEEPER2" ],
-    "category": [ "INSECT", "PLANT", "MEDICAL", "LUPINE" ]
+    "category": [ "INSECT", "PLANT", "MEDICAL", "LUPINE" ],
+    "mut_enchantments": [ { "values": [ { "value": "SLEEP_PAIN_THRESH", "add": 2 }, { "value": "SLEEP_DB_RESIST", "add": 30 } ] } ]
   },
   {
     "type": "mutation",
@@ -791,7 +811,7 @@
     "changes_to": [ "SLEEPY2", "MET_RAT" ],
     "starting_trait": true,
     "types": [ "SLEEP" ],
-    "category": [ "BEAST", "CHIMERA", "MOUSE" ],
+    "category": [ "BEAST", "CHIMERA", "MOUSE", "MEDICAL" ],
     "fatigue_modifier": 0.333,
     "fatigue_regen_modifier": 0.333
   },
@@ -845,6 +865,7 @@
     "points": -6,
     "description": "You never learned to read!  Books and computers are off-limits to you.",
     "starting_trait": true,
+    "random_starting_trait": false,
     "valid": false,
     "purifiable": false,
     "cancels": [ "FASTREADER", "SLOWREADER", "PROF_DICEMASTER", "LOVES_BOOKS" ]
@@ -954,8 +975,19 @@
     "description": "Something in those heavily processed foods doesn't agree with you.  It's possible for you to eat them, but you will suffer morale penalties and obtain less nutrition from them.",
     "starting_trait": true,
     "cancels": [ "PROJUNK" ],
+    "changes_to": [ "ANTIJUNK2" ],
     "vitamins_absorb_multi": [ [ "junk", [ [ "vitA", 0 ], [ "vitB", 0 ], [ "vitC", 0 ], [ "calcium", 0 ], [ "iron", 0 ] ] ] ],
     "category": [ "BEAST", "RAPTOR", "ALPHA", "ELFA", "RABBIT" ]
+  },
+  {
+    "type": "mutation",
+    "id": "ANTIJUNK2",
+    "name": { "str": "Natural Omnivore" },
+    "points": 2,
+    "description": "You embody your omnivorous nature!  You are able to eat almost anything considered normal human food, with the exception of heavily processed foods.",
+    "cancels": [ "ANTIWHEAT", "MEATARIAN", "ANTIFRUIT", "LACTOSE", "VEGETARIAN", "ANTINUT" ],
+    "threshreq": [ "THRESH_ALPHA" ],
+    "category": [ "ALPHA" ]
   },
   {
     "type": "mutation",
@@ -964,6 +996,14 @@
     "points": -2,
     "description": "You have a rare allergy that prevents you from eating most types of grains such as wheat or oats.  It's possible for you to eat them, but you will suffer morale penalties and obtain less nutrition from them.",
     "vitamins_absorb_multi": [ [ "wheat", [ [ "vitA", 0 ], [ "vitB", 0 ], [ "vitC", 0 ], [ "calcium", 0 ], [ "iron", 0 ] ] ] ],
+    "starting_trait": true
+  },
+  {
+    "type": "mutation",
+    "id": "ANTINUT",
+    "name": { "str": "Nut Intolerance" },
+    "points": -1,
+    "description": "You have a common allergy to peanuts and tree nuts.  It's possible for you to eat them, but you will suffer morale penalties and obtain less nutrition from them.",
     "starting_trait": true
   },
   {
@@ -998,7 +1038,8 @@
     "starting_trait": true,
     "social_modifiers": { "intimidate": -2 },
     "category": [ "BIRD", "RAPTOR" ],
-    "cancels": [ "TOUGH" ]
+    "cancels": [ "TOUGH" ],
+    "mut_enchantments": [ { "values": [ { "value": "HEALTH_POINTS_HEAD", "multiply": -0.2 } ] } ]
   },
   {
     "type": "mutation",
@@ -1018,7 +1059,17 @@
     "starting_trait": true,
     "valid": false,
     "category": [ "MEDICAL", "MOUSE", "RABBIT" ],
-    "cancels": [ "NONADDICTIVE" ]
+    "cancels": [ "NONADDICTIVE" ],
+    "//": "-14400 == 4 hours longer per intensity, -3600 == 1 hours shorter per addition",
+    "mut_enchantments": [
+      {
+        "values": [
+          { "value": "ADDICTION_STRENGTH", "multiply": 1 },
+          { "value": "ADDICTION_TIME_PER_ADDITION", "add": -3600 },
+          { "value": "ADDICTION_TIME_PER_INTENSITY", "add": -14400 }
+        ]
+      }
+    ]
   },
   {
     "type": "mutation",
@@ -1050,7 +1101,7 @@
     "description": "Most animals don't like you, and aggressive animals are more likely to attack you.  This only applies to natural animals such as woodland creatures.",
     "cancels": [ "ANIMALEMPATH" ],
     "changes_to": [ "ANIMALDISCORD2" ],
-    "category": [ "LUPINE", "BEAST", "RAPTOR", "INSECT" ]
+    "category": [ "BEAST", "RAPTOR", "INSECT" ]
   },
   {
     "type": "mutation",
@@ -1134,8 +1185,7 @@
     "points": -3,
     "description": "You randomly fall asleep without any reason.",
     "starting_trait": true,
-    "valid": false,
-    "category": [ "MEDICAL" ]
+    "valid": false
   },
   {
     "type": "mutation",
@@ -1145,14 +1195,14 @@
     "description": "You make more noise while walking.",
     "starting_trait": true,
     "cancels": [ "LIGHTSTEP" ],
-    "noise_modifier": 2
+    "mut_enchantments": [ { "values": [ { "value": "NOISE", "add": 8 } ] } ]
   },
   {
     "type": "mutation",
     "id": "JITTERY",
     "name": { "str": "Jittery" },
     "points": -3,
-    "description": "When hungry or under the effects of stimulants, you may find your hands shaking uncontrollably, severely reducing your Dexterity.",
+    "description": "When hungry or under the effects of stimulants, you may find your hands shaking uncontrollably, slightly reducing your Strength and severely reducing your Dexterity.",
     "starting_trait": true,
     "valid": false,
     "category": [ "MEDICAL", "MOUSE", "RABBIT" ]
@@ -1215,8 +1265,9 @@
     "name": { "str": "Weak Stomach" },
     "points": -1,
     "description": "You are more likely to throw up from food poisoning, alcohol, etc.",
+    "types": [ "NAUSEA" ],
     "changes_to": [ "NAUSEA" ],
-    "cancels": [ "STRONGSTOMACH" ]
+    "mut_enchantments": [ { "values": [ { "value": "VOMIT_MOD", "multiply": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -1359,8 +1410,9 @@
     "ugliness": 5,
     "description": "Your eyes still bulge, yet your pupils look different somehow.  Water doesn't seem to cause any trouble at all, though.",
     "leads_to": [ "NIGHTVISION3" ],
-    "cancels": [ "BIRD_EYE", "LIZ_EYE", "FEL_EYE", "URSINE_EYE", "COMPOUND_EYES", "ELFAEYES" ],
-    "category": [ "CEPHALOPOD" ]
+    "category": [ "CEPHALOPOD" ],
+    "types": [ "EYES" ],
+    "mut_enchantments": [ { "flags": [ "UNDERWATER_SIGHT" ] } ]
   },
   {
     "type": "mutation",
@@ -1369,9 +1421,9 @@
     "points": 1,
     "description": "Your eyes have turned… green.  It's tough to tell the exact shade as it seems to shift.  The effect is… pleasant.",
     "valid": false,
-    "cancels": [ "BIRD_EYE", "LIZ_EYE", "FEL_EYE", "URSINE_EYE", "COMPOUND_EYES" ],
     "leads_to": [ "NIGHTVISION2" ],
     "category": [ "ELFA" ],
+    "types": [ "EYES" ],
     "social_modifiers": { "lie": 5, "persuade": 5, "intimidate": -5 }
   },
   {
@@ -1384,8 +1436,8 @@
     "description": "Your eyes have mutated, now having a slitted pupil and glittering in light, much like those of cats.  This is visually striking, but it isn't helping you see at night.",
     "social_modifiers": { "lie": 2, "persuade": 2 },
     "prereqs": [ "NIGHTVISION" ],
-    "cancels": [ "ELFAEYES", "LIZ_EYE", "BIRD_EYE", "URSINE_EYE", "COMPOUND_EYES" ],
-    "category": [ "FELINE", "BEAST" ]
+    "category": [ "FELINE", "BEAST" ],
+    "types": [ "EYES" ]
   },
   {
     "type": "mutation",
@@ -1394,11 +1446,11 @@
     "points": 5,
     "visibility": 1,
     "description": "Your vision has become particularly acute: you suspect you could pick out zombies much farther away.  Perception +4.",
-    "cancels": [ "ELFAEYES", "FEL_EYE", "LIZ_EYE", "URSINE_EYE", "COMPOUND_EYES" ],
     "prereqs": [ "PER_UP_2" ],
     "threshreq": [ "THRESH_BIRD" ],
     "category": [ "BIRD" ],
-    "passive_mods": { "per_mod": 4 }
+    "types": [ "EYES" ],
+    "mut_enchantments": [ { "values": [ { "value": "PERCEPTION_PERMANENT", "add": 4 } ] } ]
   },
   {
     "type": "mutation",
@@ -1409,7 +1461,8 @@
     "prereqs": [ "NIGHTVISION3" ],
     "cancels": [ "LIZ_IR" ],
     "category": [ "INSECT", "TROGLOBITE", "SPIDER" ],
-    "threshreq": [ "THRESH_INSECT", "THRESH_TROGLOBITE", "THRESH_SPIDER" ]
+    "threshreq": [ "THRESH_INSECT", "THRESH_TROGLOBITE", "THRESH_SPIDER" ],
+    "mut_enchantments": [ { "special_vision": [ "INFRARED" ] } ]
   },
   {
     "type": "mutation",
@@ -1421,8 +1474,8 @@
     "description": "Your eyes have mutated, with a brilliant iris and slitted pupil similar to that of a lizard.  This is visually striking, but doesn't seem to affect your vision.",
     "social_modifiers": { "persuade": -1, "intimidate": 1 },
     "leads_to": [ "LIZ_IR" ],
-    "cancels": [ "ELFAEYES", "FEL_EYE", "URSINE_EYE", "BIRD_EYE", "COMPOUND_EYES" ],
-    "category": [ "LIZARD", "SERPENT", "RAPTOR" ]
+    "category": [ "LIZARD", "SERPENT", "RAPTOR" ],
+    "types": [ "EYES" ]
   },
   {
     "type": "mutation",
@@ -1432,14 +1485,15 @@
     "description": "Your optic nerves and brain have mutated to catch up with your eyes, allowing you to see in the infrared spectrum.",
     "prereqs": [ "LIZ_EYE" ],
     "cancels": [ "ELFA_NV", "ELFA_FNV", "FEL_NV", "INFRARED" ],
-    "category": [ "LIZARD", "SERPENT", "RAPTOR" ]
+    "category": [ "LIZARD", "SERPENT", "RAPTOR" ],
+    "mut_enchantments": [ { "special_vision": [ "INFRARED" ] } ]
   },
   {
     "type": "mutation",
     "id": "FASTHEALER2",
     "name": { "str": "Very Fast Healer" },
     "points": 4,
-    "description": "Your flesh regenerates slowly, and you will regain HP even when not sleeping.",
+    "description": "Your flesh regenerates slowly.  You will regain HP at a moderate rate even when not sleeping, and sleep and medicine will heal you 50% more.",
     "types": [ "HEALING" ],
     "prereqs": [ "FASTHEALER" ],
     "changes_to": [ "REGEN" ],
@@ -1453,7 +1507,7 @@
     "id": "REGEN",
     "name": { "str": "Regeneration" },
     "points": 6,
-    "description": "Your flesh regenerates from wounds incredibly quickly.  You heal 150% faster whilst asleep and 200% faster whilst awake.  You do not require splints to heal broken limbs.",
+    "description": "Your flesh regenerates from wounds incredibly quickly.  You constantly regenerate HP at a rapid rate, and sleep and medicine heal you 150% more.  You do not require splints to heal broken limbs.",
     "types": [ "HEALING" ],
     "prereqs": [ "FASTHEALER2" ],
     "category": [ "SLIME", "TROGLOBITE" ],
@@ -1514,7 +1568,7 @@
     "description": "Your teeth have grown into two-inch-long fangs, allowing you to make an extra attack when conditions favor it.",
     "types": [ "TEETH" ],
     "changes_to": [ "SABER_TEETH", "SHARKTEETH" ],
-    "category": [ "LIZARD", "SERPENT", "FISH", "LUPINE", "FELINE", "CHIMERA" ],
+    "category": [ "LIZARD", "SERPENT", "FISH", "LUPINE", "FELINE", "CHIMERA", "TROGLOBITE" ],
     "attacks": [
       {
         "attack_text_u": "You sink your fangs into %s",
@@ -1578,9 +1632,10 @@
     "visibility": 1,
     "ugliness": 2,
     "description": "You have a set of clear lenses which lower over your eyes while underwater, allowing you to see as though you were wearing goggles.  Slightly decreases wet penalties.",
-    "prereqs": [ "EYEBULGE" ],
+    "prereqs": [ "EYEBULGE", "SEESLEEP" ],
     "category": [ "LIZARD", "FISH" ],
-    "wet_protection": [ { "part": "eyes", "neutral": 1 } ]
+    "wet_protection": [ { "part": "eyes", "neutral": 1 } ],
+    "mut_enchantments": [ { "flags": [ "UNDERWATER_SIGHT" ] } ]
   },
   {
     "type": "mutation",
@@ -1663,7 +1718,8 @@
       { "part": "torso", "ignored": 60 }
     ],
     "armor": [ { "parts": "ALL", "cut": 2, "bash": 3, "bullet": 1 } ],
-    "speed_modifier": 0.8
+    "speed_modifier": 0.8,
+    "mut_enchantments": [ { "values": [ { "value": "BLISTER_COUNT", "add": -20 } ] } ]
   },
   {
     "type": "mutation",
@@ -1691,7 +1747,8 @@
       { "part": "torso", "ignored": 60 }
     ],
     "armor": [ { "parts": "ALL", "cut": 3, "bash": 5, "bullet": 2 } ],
-    "speed_modifier": 0.8
+    "speed_modifier": 0.8,
+    "mut_enchantments": [ { "values": [ { "value": "BLISTER_COUNT", "add": -20 } ] } ]
   },
   {
     "type": "mutation",
@@ -1746,7 +1803,7 @@
       { "part": "torso", "ignored": 30 }
     ],
     "armor": [ { "parts": "ALL", "physical": 10 } ],
-    "passive_mods": { "dex_mod": -2 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -2 } ] } ]
   },
   {
     "type": "mutation",
@@ -1875,7 +1932,7 @@
     "ugliness": 3,
     "bodytemp_modifiers": [ 250, 1200 ],
     "bodytemp_sleep": 500,
-    "description": "Dense gray fur has grown to cover your entire body, providing a 3 points of armor against bashing attacks, and considerable protection from cold.",
+    "description": "Dense gray fur has grown to cover your entire body, providing 3 points of armor against bashing attacks, and considerable protection from cold.",
     "types": [ "SKIN" ],
     "prereqs": [ "LIGHTFUR" ],
     "category": [ "LUPINE" ],
@@ -1895,7 +1952,7 @@
     "types": [ "SKIN" ],
     "prereqs": [ "LIGHTFUR" ],
     "leads_to": [ "LYNX_FUR" ],
-    "category": [ "BEAST", "FELINE", "MOUSE" ],
+    "category": [ "FELINE", "MOUSE" ],
     "flags": [ "FURRY" ]
   },
   {
@@ -1983,9 +2040,9 @@
     "bodytemp_modifiers": [ 150, 250 ],
     "bodytemp_sleep": 20,
     "encumbrance_always": [ [ "torso", 10 ], [ "arm_l", 10 ], [ "arm_r", 10 ], [ "leg_l", 10 ], [ "leg_r", 10 ], [ "head", 10 ] ],
-    "description": "Your chaotic skin has wholly compressed all the different traits of animals into a thin, subdermal layer of armor. Not as good as fur for keeping you warm, but highly protective and you once more can blend in with the hairless apes. Though you are slightly heavier.",
+    "description": "Your chaotic skin has wholly compressed all the different traits of animals into a thin, subdermal layer which provides 12 armor. Not as good as fur for keeping you warm, but highly protective and you now once more can blend in with the hairless apes. Though it is slightly heavy, reducing your dexterity by 2.",
     "armor": [ { "parts": "ALL", "physical": 12 } ],
-    "passive_mods": { "dex_mod": -2 },
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -2 } ] } ],
     "category": [ "CHIMERA" ],
     "types": [ "SKIN" ],
     "prevents": [ "DEFORMED", "DEFORMED2", "DEFORMED3", "HOOVES", "UNSTABLE" ],
@@ -2004,7 +2061,7 @@
     "bodytemp_modifiers": [ 250, 500 ],
     "bodytemp_sleep": 100,
     "prevents": [ "DEFORMED", "DEFORMED2", "DEFORMED3", "HOOVES" ],
-    "description": "Your subdermal armor has unfolded, providing a grotesque layer of protection against bullets, blades and human interaction. You shouldn't bother trying to do precise actions though, your hands are I'll suited for those things. Your metabolism has also massively accelerated, burning calories at a fast rate for increased regeneration speed.",
+    "description": "Your subdermal armor has unfolded, providing a grotesque 20 armor point layer to protect against bullets, blades and human interaction. You shouldn't bother trying to do precise actions though, your hands are ill suited for those things. Your metabolism has also massively accelerated, burning calories at a fast rate for increased regeneration speed.",
     "movecost_swim_modifier": 0.8,
     "restricts_gear": [ "TORSO", "HEAD", "leg_l", "leg_r", "arm_l", "arm_r" ],
     "allow_soft_gear": true,
@@ -2074,7 +2131,7 @@
       { "part": "torso", "ignored": 18 }
     ],
     "armor": [ { "parts": "ALL", "physical": 8 } ],
-    "passive_mods": { "dex_mod": -1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -1 } ] } ]
   },
   {
     "type": "mutation",
@@ -2114,7 +2171,7 @@
       [ "foot_r", 10 ]
     ],
     "armor": [ { "parts": "ALL", "physical": 12 } ],
-    "passive_mods": { "dex_mod": -1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -1 } ] } ]
   },
   {
     "type": "mutation",
@@ -2177,7 +2234,7 @@
     "threshreq": [ "THRESH_SPIDER" ],
     "category": [ "SPIDER" ],
     "armor": [ { "parts": "ALL", "physical": 10, "bash": 15 } ],
-    "passive_mods": { "dex_mod": -1 },
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -1 } ] } ],
     "flags": [ "FURRY" ]
   },
   {
@@ -2275,7 +2332,8 @@
       { "part": "hand_r", "ignored": 3 },
       { "part": "torso", "ignored": 20 }
     ],
-    "armor": [ { "parts": "ALL", "cut": 3, "stab": 3, "bullet": 3, "heat": 1 } ]
+    "armor": [ { "parts": "ALL", "cut": 3, "stab": 3, "bullet": 3, "heat": 1 } ],
+    "mut_enchantments": [ { "values": [ { "value": "BLISTER_COUNT", "add": -5 } ] } ]
   },
   {
     "type": "mutation",
@@ -2340,11 +2398,12 @@
     "points": -5,
     "visibility": 0,
     "ugliness": 0,
-    "description": "You body has begun moving nutrients via the evaporation of water.  This increases your thirst when it's hot, but reduces it when it's cold.",
+    "description": "Your body has begun moving nutrients via the evaporation of water.  This increases your thirst when it's hot, but reduces it when it's cold.",
     "prereqs": [ "PLANTSKIN", "BARK" ],
     "prereqs2": [ "LEAVES" ],
     "threshreq": [ "THRESH_PLANT" ],
-    "category": [ "PLANT" ]
+    "category": [ "PLANT" ],
+    "mut_enchantments": [ { "values": [ { "value": "CROWD_CRUSH_RESIST", "add": 4 } ] } ]
   },
   {
     "type": "mutation",
@@ -2356,10 +2415,11 @@
     "description": "You've started blooming where your scalp used to be.  Your blossoms have a pleasant aroma, are visually striking, and are quite sensitive.",
     "prereqs": [ "PLANTSKIN", "BARK" ],
     "prereqs2": [ "HAIRROOTS" ],
-    "cancels": [ "SMELLY", "SMELLY2" ],
+    "types": [ "SCENT" ],
     "threshreq": [ "THRESH_PLANT", "THRESH_ELFA" ],
     "category": [ "PLANT", "ELFA" ],
     "changes_to": [ "ROSEBUDS" ],
+    "scent_type": "sc_flower",
     "scent_mask": -200,
     "social_modifiers": { "lie": 10 }
   },
@@ -2372,9 +2432,11 @@
     "ugliness": -6,
     "description": "The top of your head is blooming with rosebuds.  They're eye catching, and have a strong fragrance that makes you pleasant to be around.",
     "prereqs": [ "FLOWERS" ],
-    "cancels": [ "SMELLY", "SMELLY2" ],
+    "types": [ "SCENT" ],
     "threshreq": [ "THRESH_PLANT", "THRESH_ELFA" ],
     "category": [ "PLANT", "ELFA" ],
+    "scent_type": "sc_flower",
+    "scent_mask": -200,
     "social_modifiers": { "lie": 15, "persuade": 10 }
   },
   {
@@ -2495,7 +2557,7 @@
     "prereqs": [ "NAILS" ],
     "changes_to": [ "CLAWS_RETRACT", "CLAWS_RAT" ],
     "cancels": [ "ARM_TENTACLES", "ARM_TENTACLES_4", "ARM_TENTACLES_8" ],
-    "category": [ "BEAST", "RAT", "URSINE" ]
+    "category": [ "BEAST", "RAT", "URSINE", "TROGLOBITE" ]
   },
   {
     "type": "mutation",
@@ -2584,7 +2646,7 @@
     "visibility": 4,
     "ugliness": 3,
     "description": "You develop a reservoir of fluids that bulges out of your abdomen.  Your body has adapted to containing extra liquids in event of shortfalls.",
-    "thirst_modifier": 0.75,
+    "thirst_modifier": -0.25,
     "cancels": [ "THIRST", "THIRST2", "THIRST3" ],
     "category": [ "INSECT" ]
   },
@@ -2690,8 +2752,8 @@
     "type": "mutation",
     "id": "INFRESIST",
     "name": { "str": "Infection Immune" },
-    "points": 1,
-    "description": "Your immune system is particularly good at resisting infections.  Your wounds will no longer become infected, altough existing infections are still dangerous.  You will also be able to install non-sterile CBMs.",
+    "points": 2,
+    "description": "Your immune system is particularly good at resisting infections.  Your wounds will no longer become infected, although existing infections are still dangerous.  You will also be able to install non-sterile CBMs.",
     "starting_trait": true,
     "category": [ "TROGLOBITE", "RAT", "MEDICAL" ]
   },
@@ -2713,7 +2775,8 @@
     "points": 1,
     "description": "Your body is unusually inhospitable to parasitic lifeforms.  You will never become infested with internal parasites.",
     "starting_trait": true,
-    "category": [ "ELFA", "CHIMERA", "MEDICAL", "SLIME" ]
+    "category": [ "ELFA", "CHIMERA", "MEDICAL", "SLIME" ],
+    "mut_enchantments": [ { "flags": [ "FOOD_PARASITE_IMMUNE" ] } ]
   },
   {
     "type": "mutation",
@@ -2758,7 +2821,7 @@
     "changes_to": [ "BENDY2" ],
     "threshreq": [ "THRESH_SLIME", "THRESH_ELFA" ],
     "category": [ "SLIME", "ELFA" ],
-    "passive_mods": { "dex_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -2774,7 +2837,7 @@
     "threshreq": [ "THRESH_SLIME" ],
     "leads_to": [ "AMORPHOUS" ],
     "category": [ "SLIME" ],
-    "passive_mods": { "dex_mod": 3, "str_mod": -2 },
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": -2 }, { "value": "DEXTERITY_PERMANENT", "add": 3 } ] } ],
     "hp_adjustment": 3
   },
   {
@@ -2792,7 +2855,7 @@
     "prereqs2": [ "AMORPHOUS" ],
     "threshreq": [ "THRESH_SLIME" ],
     "category": [ "SLIME" ],
-    "passive_mods": { "dex_mod": 4, "str_mod": -4 },
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": -4 }, { "value": "DEXTERITY_PERMANENT", "add": 4 } ] } ],
     "hp_adjustment": 6
   },
   {
@@ -2803,7 +2866,7 @@
     "visibility": 9,
     "ugliness": 5,
     "description": "Your eyes are compound, like those of an insect.  This increases your Perception by 2 whenever you aren't wearing eyewear.",
-    "cancels": [ "ELFAEYES", "FEL_EYE", "URSINE_EYE", "BIRD_EYE", "LIZ_EYE" ],
+    "types": [ "EYES" ],
     "prereqs": [ "EYEBULGE" ],
     "leads_to": [ "NIGHTVISION2" ],
     "category": [ "INSECT" ]
@@ -2814,7 +2877,7 @@
     "name": { "str": "Padded Feet" },
     "points": 1,
     "visibility": 1,
-    "description": "The bottoms of your feet are strongly padded.  If you're not wearing footwear, you'll receive a 10% bonus to movement speed.",
+    "description": "The bottoms of your feet are strongly padded.  If you're not wearing any shoes, you'll receive a 10% bonus to movement speed.",
     "types": [ "LEGS" ],
     "category": [ "BEAST", "URSINE", "FELINE", "LUPINE" ]
   },
@@ -2895,7 +2958,8 @@
     "prereqs": [ "PAINRESIST" ],
     "prereqs2": [ "STOCKY_TROGLO" ],
     "threshreq": [ "THRESH_TROGLOBITE" ],
-    "category": [ "TROGLOBITE" ]
+    "category": [ "TROGLOBITE" ],
+    "mut_enchantments": [ { "values": [ { "value": "PAIN_GAIN", "multiply": -0.5 } ] } ]
   },
   {
     "type": "mutation",
@@ -2907,7 +2971,7 @@
     "description": "Your frame has adapted for life in confined spaces.  You seem a little shorter and bulkier, trading mobility for muscle mass.  (+2 Strength, -2 Dexterity)",
     "threshreq": [ "THRESH_TROGLOBITE" ],
     "category": [ "TROGLOBITE" ],
-    "passive_mods": { "str_mod": 2, "dex_mod": -2 }
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 2 }, { "value": "DEXTERITY_PERMANENT", "add": -2 } ] } ]
   },
   {
     "type": "mutation",
@@ -2916,7 +2980,8 @@
     "points": 2,
     "description": "Your digestive system is specialized to allow you to consume decaying material.  You can eat rotten food, albeit for less nutrition than usual.",
     "cancels": [ "HERBIVORE", "RUMINANT" ],
-    "category": [ "TROGLOBITE", "CHIMERA" ]
+    "category": [ "TROGLOBITE", "CHIMERA" ],
+    "mut_enchantments": [ { "flags": [ "EAT_ROTTEN", "EAT_ROTTEN_MORALE" ] } ]
   },
   {
     "type": "mutation",
@@ -2931,7 +2996,8 @@
     "threshreq": [ "THRESH_PLANT" ],
     "cancels": [ "HERBIVORE", "CARNIVORE", "GRAZER" ],
     "leads_to": [ "CHLOROMORPH" ],
-    "category": [ "PLANT" ]
+    "category": [ "PLANT" ],
+    "mut_enchantments": [ { "flags": [ "EAT_ROTTEN", "EAT_ROTTEN_MORALE", "ONLY_EAT_ROTTEN" ] } ]
   },
   {
     "type": "mutation",
@@ -2971,7 +3037,8 @@
     "cancels": [ "CARNIVORE", "SAPROVORE" ],
     "category": [ "CATTLE" ],
     "active": true,
-    "cost": 0
+    "cost": 0,
+    "mut_enchantments": [ { "conditions": [ "ACTIVE" ], "flags": [ "EAT_BUSH" ] } ]
   },
   {
     "type": "mutation",
@@ -2984,7 +3051,8 @@
     "cancels": [ "CARNIVORE", "SAPROVORE" ],
     "category": [ "CATTLE", "RABBIT" ],
     "active": true,
-    "cost": 0
+    "cost": 0,
+    "mut_enchantments": [ { "conditions": [ "ACTIVE" ], "flags": [ "EAT_PLANT" ] } ]
   },
   {
     "type": "mutation",
@@ -2995,7 +3063,8 @@
     "prereqs": [ "POISRESIST" ],
     "threshreq": [ "THRESH_CHIMERA", "THRESH_RAT", "THRESH_MOUSE", "THRESH_SERPENT" ],
     "category": [ "RAT", "CHIMERA", "MOUSE", "SERPENT" ],
-    "kcal_scale": 0.15
+    "kcal_scale": 0.15,
+    "mut_enchantments": [ { "flags": [ "FOOD_POISON_IMMUNE", "EAT_DEAD" ] } ]
   },
   {
     "type": "mutation",
@@ -3009,7 +3078,7 @@
     "prereqs2": [ "INCISORS" ],
     "threshreq": [ "THRESH_RAT", "THRESH_RABBIT" ],
     "category": [ "RAT", "RABBIT" ],
-    "active": true
+    "mut_enchantments": [ { "fake_items": [ "fake_burrowing" ] } ]
   },
   {
     "type": "mutation",
@@ -3151,7 +3220,8 @@
     "starts_active": true,
     "restricts_gear": [ "head" ],
     "allowed_items": [ "ALLOWS_HORNS" ],
-    "allow_soft_gear": true
+    "allow_soft_gear": true,
+    "mut_enchantments": [ { "special_vision": [ "GROUNDED_SONAR" ] } ]
   },
   {
     "type": "mutation",
@@ -3170,8 +3240,9 @@
     "name": { "str": "Stubby Tail" },
     "points": 0,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 1,
-    "description": "You have a short, stubby tail, like a rabbit's.  It serves no purpose.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a short, stubby tail like a rabbit's.  It serves no purpose.",
     "types": [ "TAIL" ],
     "changes_to": [ "TAIL_LONG", "TAIL_THICK", "TAIL_FIN", "TAIL_RAT", "TAIL_RAPTOR" ],
     "category": [ "URSINE" ]
@@ -3181,8 +3252,10 @@
     "id": "TAIL_FIN",
     "name": { "str": "Tail Fin" },
     "points": -2,
+    "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 4,
-    "description": "You have a fin-like tail.  It allows you to swim more quickly, but prevents wearing non-fabric pants.  Slightly increases wet benefits.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a fin-like tail.  It allows you to swim more quickly, but prevents wearing non-fabric pants.  Slightly increases wet benefits.",
     "types": [ "TAIL" ],
     "prereqs": [ "TAIL_STUB" ],
     "category": [ "FISH" ],
@@ -3199,8 +3272,9 @@
     "name": { "str": "Long Tail" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 6,
-    "description": "You have a long, graceful tail, like that of a big cat.  It improves your balance, making your ability to dodge higher, but prevents wearing non-fabric pants.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a long, graceful tail, like that of a big cat.  It improves your balance, making your ability to dodge higher, but prevents wearing non-fabric pants.",
     "types": [ "TAIL" ],
     "prereqs": [ "TAIL_STUB" ],
     "changes_to": [ "TAIL_FLUFFY", "TAIL_STING", "TAIL_CLUB", "TAIL_CATTLE", "TAIL_RAT" ],
@@ -3217,8 +3291,9 @@
     "name": { "str": "Cattle Tail" },
     "points": -1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 6,
-    "description": "You have a long tail with a tuft on the end.  You find yourself instinctively swatting away flies with it, though it's not as effective at balancing you as you'd like.  Prevents wearing non-fabric pants.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a long tail with a tuft on the end.  You find yourself instinctively swatting away flies with it, though it's not as effective at balancing you as you'd like.  Prevents wearing non-fabric pants.",
     "types": [ "TAIL" ],
     "prereqs": [ "TAIL_LONG" ],
     "category": [ "CATTLE" ],
@@ -3234,8 +3309,9 @@
     "name": { "str": "Rodent Tail" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 6,
-    "description": "You have a long but hairless tail.  It's a pretty effective balancing aid, but does look, uh, ratty.  Prevents wearing non-fabric pants.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a long but hairless tail.  It's a pretty effective balancing aid, but does look, uh, ratty.  Prevents wearing non-fabric pants.",
     "types": [ "TAIL" ],
     "prereqs": [ "TAIL_LONG", "TAIL_STUB" ],
     "category": [ "RAT", "MOUSE" ],
@@ -3249,8 +3325,10 @@
     "id": "TAIL_THICK",
     "name": { "str": "Thick Tail" },
     "points": 1,
+    "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 8,
-    "description": "You have a long, thick, lizardlike tail.  It helps you balance a bit but also makes a serviceable whip.  Prevents wearing non-fabric pants.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a long, thick, lizardlike tail.  It helps you balance a bit but also makes a serviceable whip.  Prevents wearing non-fabric pants.",
     "types": [ "TAIL" ],
     "prereqs": [ "TAIL_STUB" ],
     "changes_to": [ "TAIL_CLUB" ],
@@ -3287,8 +3365,9 @@
     "name": { "str": "Fluffy Tail" },
     "points": 2,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 7,
-    "description": "You have a long, fluffy-furred tail.  It greatly improves your balance, making your ability to dodge much higher.  Prevents wearing non-fabric pants.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a long, fluffy-furred tail.  It greatly improves your balance, making your ability to dodge much higher.  Prevents wearing non-fabric pants.",
     "types": [ "TAIL" ],
     "prereqs": [ "TAIL_LONG" ],
     "category": [ "BEAST", "LUPINE" ],
@@ -3309,6 +3388,7 @@
     "description": "You have a long tail that ends in a vicious stinger.  It does not improve your balance at all, but allows for a powerful piercing attack.  Prevents wearing non-fabric pants.",
     "types": [ "TAIL" ],
     "prereqs": [ "TAIL_LONG" ],
+    "category": [ "INSECT", "SPIDER" ],
     "restricts_gear": [ "leg_l", "leg_r" ],
     "allow_soft_gear": true,
     "allowed_items": [ "ALLOWS_TAIL" ],
@@ -3436,7 +3516,16 @@
     "purifiable": false,
     "prereqs": [ "MASOCHIST_MED" ],
     "threshreq": [ "THRESH_MEDICAL" ],
-    "category": [ "MEDICAL" ]
+    "category": [ "MEDICAL" ],
+    "mut_enchantments": [
+      {
+        "values": [
+          { "value": "PAIN_PENALTY_STR", "multiply": -1 },
+          { "value": "PAIN_PENALTY_DEX", "multiply": -1 },
+          { "value": "PAIN_PENALTY_SPD", "multiply": -0.5 }
+        ]
+      }
+    ]
   },
   {
     "type": "mutation",
@@ -3450,7 +3539,8 @@
     "prereqs2": [ "PAINREC1" ],
     "cancels": [ "MORE_PAIN", "MORE_PAIN2", "MORE_PAIN3" ],
     "threshreq": [ "THRESH_MEDICAL" ],
-    "category": [ "MEDICAL" ]
+    "category": [ "MEDICAL" ],
+    "mut_enchantments": [ { "values": [ { "value": "PAIN_GAIN", "multiply": -0.1 } ] } ]
   },
   {
     "type": "mutation",
@@ -3461,7 +3551,8 @@
     "starting_trait": true,
     "//": "The MORE_PAIN mutations will always increase the pain you receive by at least 1.",
     "cancels": [ "PAINRESIST", "NOPAIN" ],
-    "changes_to": [ "MORE_PAIN2" ]
+    "changes_to": [ "MORE_PAIN2" ],
+    "mut_enchantments": [ { "values": [ { "value": "PAIN_GAIN", "multiply": 0.25 } ] } ]
   },
   {
     "type": "mutation",
@@ -3469,9 +3560,12 @@
     "name": { "str": "Hyperalgesia" },
     "points": -3,
     "description": "Your body experiences pain out of proportion to the physical causes.  Pain dealt to you is increased by 50%.",
+    "starting_trait": true,
+    "valid": false,
     "prereqs": [ "MORE_PAIN" ],
     "cancels": [ "PAINRESIST", "NOPAIN" ],
-    "changes_to": [ "MORE_PAIN3" ]
+    "changes_to": [ "MORE_PAIN3" ],
+    "mut_enchantments": [ { "values": [ { "value": "PAIN_GAIN", "multiply": 0.5 } ] } ]
   },
   {
     "type": "mutation",
@@ -3479,8 +3573,11 @@
     "name": { "str": "Extreme Hyperalgesia" },
     "points": -5,
     "description": "Your body reacts cripplingly to any source of pain.  Pain dealt to you is doubled.",
+    "starting_trait": true,
+    "valid": false,
     "prereqs": [ "MORE_PAIN2" ],
-    "cancels": [ "PAINRESIST", "NOPAIN" ]
+    "cancels": [ "PAINRESIST", "NOPAIN" ],
+    "mut_enchantments": [ { "values": [ { "value": "PAIN_GAIN", "multiply": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -3489,6 +3586,7 @@
     "points": 2,
     "description": "You've had a revelation: by killing the weaker creatures, who would only die anyway, you preserve resources for those better able to survive.  You are less bothered by the deaths of others: their own weakness invited these fates upon them.",
     "purifiable": false,
+    "types": [ "PREDATION" ],
     "changes_to": [ "PRED2" ],
     "prereqs": [ "CARNIVORE", "THRESH_URSINE" ],
     "threshreq": [
@@ -3509,11 +3607,12 @@
   {
     "type": "mutation",
     "id": "PRED2",
-    "name": { "str": "Hunter" },
+    "name": { "str": "Hunter", "ctxt": "Mutation name" },
     "points": 3,
     "description": "Your brain has a lot more in common with a predatory animal than a human, making it easier to control misplaced reactions to the death of your prey.  Additionally, combat skills, which you use to hunt, are easier to learn and maintain.",
     "social_modifiers": { "intimidate": 3 },
     "purifiable": false,
+    "types": [ "PREDATION" ],
     "prereqs": [ "CARNIVORE", "THRESH_URSINE" ],
     "prereqs2": [ "PRED1" ],
     "changes_to": [ "PRED3" ],
@@ -3541,6 +3640,7 @@
     "social_modifiers": { "intimidate": 4 },
     "valid": false,
     "purifiable": false,
+    "types": [ "PREDATION" ],
     "prereqs": [ "CARNIVORE", "THRESH_URSINE" ],
     "prereqs2": [ "PRED2" ],
     "leads_to": [ "SAPIOVORE" ],
@@ -3558,7 +3658,7 @@
     ],
     "cancels": [ "PACIFIST" ],
     "category": [ "BEAST", "RAPTOR", "CHIMERA", "LUPINE", "FELINE", "URSINE", "LIZARD", "SERPENT", "SPIDER" ],
-    "passive_mods": { "int_mod": -1 },
+    "mut_enchantments": [ { "values": [ { "value": "INTELLIGENCE_PERMANENT", "add": -1 } ] } ],
     "flags": [ "PRED3" ]
   },
   {
@@ -3570,12 +3670,13 @@
     "social_modifiers": { "intimidate": 5 },
     "valid": false,
     "purifiable": false,
+    "types": [ "PREDATION" ],
     "prereqs": [ "CARNIVORE", "THRESH_URSINE" ],
     "prereqs2": [ "PRED3" ],
     "cancels": [ "PACIFIST" ],
     "threshreq": [ "THRESH_BEAST", "THRESH_RAPTOR", "THRESH_CHIMERA", "THRESH_URSINE" ],
     "category": [ "BEAST", "RAPTOR", "CHIMERA", "URSINE" ],
-    "passive_mods": { "int_mod": -3 },
+    "mut_enchantments": [ { "values": [ { "value": "INTELLIGENCE_PERMANENT", "add": -3 } ] } ],
     "flags": [ "PRED4" ]
   },
   {
@@ -3619,7 +3720,7 @@
     "type": "mutation",
     "id": "WINGS_BIRD",
     "name": { "str": "Bird Wings" },
-    "points": 2,
+    "points": 3,
     "visibility": 4,
     "ugliness": 2,
     "cost": 100,
@@ -3724,9 +3825,10 @@
     "name": { "str": "Canine Ears" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 4,
     "ugliness": -2,
-    "description": "You've grown an extra pair of canine ears.  They enhance your hearing, allowing you to hear at greater distances.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you've grown an extra pair of canine ears.  They enhance your hearing, allowing you to hear at greater distances.",
     "types": [ "EARS" ],
     "category": [ "BEAST", "CATTLE", "CHIMERA" ],
     "changes_to": [ "LUPINE_EARS" ],
@@ -3739,9 +3841,10 @@
     "name": { "str": "Lupine Ears" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 4,
     "ugliness": -2,
-    "description": "Your hearing has evolved further and is now on par with that of wolves.  You can hear things significantly farther away.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have canine ears hearing on par with that of wolves.  You can hear things significantly farther away.",
     "types": [ "EARS" ],
     "category": [ "LUPINE" ],
     "hearing_modifier": 1.75,
@@ -3753,9 +3856,10 @@
     "name": { "str": "Feline Ears" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 4,
     "ugliness": -2,
-    "description": "You've grown an extra pair of feline ears.  You find it easier to tune in on sounds from afar.  They are also very fluffy!",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you've grown an extra pair of feline ears.  You find it easier to tune in on sounds from afar.  They are also very fluffy!",
     "types": [ "EARS" ],
     "category": [ "FELINE" ],
     "hearing_modifier": 1.25,
@@ -3767,9 +3871,10 @@
     "name": { "str": "Ursine Ears" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 4,
     "ugliness": -2,
-    "description": "You've grown an extra pair of ursine ears.  You can hear things a little farther away.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you've grown an extra pair of ursine ears.  You can hear things a little farther away.",
     "types": [ "EARS" ],
     "category": [ "URSINE" ],
     "hearing_modifier": 1.25,
@@ -3793,9 +3898,10 @@
     "name": { "str": "Rodent Ears" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 6,
     "ugliness": -2,
-    "description": "Your extra pair of ears are huge, round, and gray!  They're rather fascinating, and help you hear from a much greater distance.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have an extra pair of ears that are huge, round, and gray!  They're rather fascinating, and help you hear from a much greater distance.",
     "valid": false,
     "types": [ "EARS" ],
     "category": [ "MOUSE", "RAT" ],
@@ -3930,7 +4036,7 @@
     "prereqs": [ "STR_UP", "STR_UP_2", "STR_UP_3", "STR_UP_4" ],
     "changes_to": [ "LARGE_OK", "HUGE" ],
     "category": [ "BEAST", "URSINE", "CATTLE", "LIZARD", "SERPENT", "RAPTOR", "CHIMERA" ],
-    "passive_mods": { "str_mod": 2 },
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 2 } ] } ],
     "hp_modifier": 0.05,
     "weight_capacity_modifier": 1.05,
     "body_size": "LARGE"
@@ -3957,7 +4063,7 @@
     "changes_to": [ "HUGE" ],
     "leads_to": [ "MUT_TOUGH" ],
     "category": [ "BEAST", "URSINE", "CATTLE", "LIZARD", "SERPENT", "RAPTOR", "CHIMERA" ],
-    "passive_mods": { "str_mod": 2 },
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 2 } ] } ],
     "hp_modifier": 0.1,
     "weight_capacity_modifier": 1.07,
     "body_size": "LARGE"
@@ -3975,7 +4081,7 @@
     "prereqs2": [ "STR_UP_3", "STR_UP_4" ],
     "changes_to": [ "HUGE_OK" ],
     "category": [ "URSINE", "CATTLE", "RAPTOR", "CHIMERA" ],
-    "passive_mods": { "str_mod": 4 },
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 4 } ] } ],
     "hp_modifier": 0.15,
     "fatigue_modifier": 0.15,
     "restricts_gear": [ "torso", "leg_l", "leg_r", "arm_l", "arm_r", "hand_l", "hand_r", "head", "foot_l", "foot_r" ],
@@ -3996,7 +4102,7 @@
     "threshreq": [ "THRESH_URSINE", "THRESH_CATTLE", "THRESH_RAPTOR", "THRESH_CHIMERA" ],
     "leads_to": [ "MUT_TOUGH" ],
     "category": [ "URSINE", "CATTLE", "RAPTOR", "CHIMERA" ],
-    "passive_mods": { "str_mod": 4 },
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 4 } ] } ],
     "restricts_gear": [ "torso", "leg_l", "leg_r", "arm_l", "arm_r", "hand_l", "hand_r", "head", "foot_l", "foot_r" ],
     "hp_modifier": 0.2,
     "weight_capacity_modifier": 1.3,
@@ -4010,7 +4116,7 @@
     "description": "Your muscles are a little stronger.  +1 Strength.",
     "changes_to": [ "STR_UP_2" ],
     "category": [ "INSECT", "ELFA", "RAPTOR" ],
-    "passive_mods": { "str_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -4021,7 +4127,7 @@
     "prereqs": [ "STR_UP" ],
     "changes_to": [ "STR_UP_3", "STR_ALPHA" ],
     "category": [ "LIZARD", "CATTLE", "PLANT", "ALPHA" ],
-    "passive_mods": { "str_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 2 } ] } ]
   },
   {
     "type": "mutation",
@@ -4033,8 +4139,8 @@
     "prereqs": [ "STR_UP_2" ],
     "changes_to": [ "STR_UP_4" ],
     "leads_to": [ "MUT_TOUGH" ],
-    "category": [ "CHIMERA", "LUPINE", "TROGLOBITE" ],
-    "passive_mods": { "str_mod": 4 }
+    "category": [ "CHIMERA", "BEAST", "LUPINE", "TROGLOBITE" ],
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 4 } ] } ]
   },
   {
     "type": "mutation",
@@ -4048,7 +4154,7 @@
     "leads_to": [ "MUT_TOUGH" ],
     "threshreq": [ "THRESH_BEAST", "THRESH_URSINE" ],
     "category": [ "BEAST", "URSINE" ],
-    "passive_mods": { "str_mod": 7 }
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 7 } ] } ]
   },
   {
     "type": "mutation",
@@ -4060,7 +4166,7 @@
     "prereqs": [ "STR_UP_2" ],
     "threshreq": [ "THRESH_ALPHA" ],
     "category": [ "ALPHA" ],
-    "passive_mods": { "str_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "multiply": 0.5 } ] } ]
   },
   {
     "type": "mutation",
@@ -4070,7 +4176,7 @@
     "description": "You are a little nimbler.  +1 Dexterity.",
     "changes_to": [ "DEX_UP_2" ],
     "category": [ "INSECT", "SLIME" ],
-    "passive_mods": { "dex_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -4081,7 +4187,7 @@
     "prereqs": [ "DEX_UP" ],
     "changes_to": [ "DEX_UP_3", "DEX_ALPHA" ],
     "category": [ "LIZARD", "SPIDER", "CHIMERA", "RAPTOR", "MOUSE", "ALPHA", "RABBIT" ],
-    "passive_mods": { "dex_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 2 } ] } ]
   },
   {
     "type": "mutation",
@@ -4092,7 +4198,7 @@
     "prereqs": [ "DEX_UP_2" ],
     "changes_to": [ "DEX_UP_4" ],
     "category": [ "BIRD", "ELFA", "FELINE" ],
-    "passive_mods": { "dex_mod": 4 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 4 } ] } ]
   },
   {
     "type": "mutation",
@@ -4103,7 +4209,7 @@
     "prereqs": [ "DEX_UP_3" ],
     "threshreq": [ "THRESH_CEPHALOPOD", "THRESH_FISH" ],
     "category": [ "CEPHALOPOD", "FISH" ],
-    "passive_mods": { "dex_mod": 7 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 7 } ] } ]
   },
   {
     "type": "mutation",
@@ -4115,7 +4221,7 @@
     "prereqs": [ "DEX_UP_2" ],
     "threshreq": [ "THRESH_ALPHA" ],
     "category": [ "ALPHA" ],
-    "passive_mods": { "dex_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "multiply": 0.5 } ] } ]
   },
   {
     "type": "mutation",
@@ -4125,7 +4231,7 @@
     "description": "You are a little smarter.  +1 Intelligence.",
     "changes_to": [ "INT_UP_2", "INT_SLIME" ],
     "category": [ "SLIME" ],
-    "passive_mods": { "int_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "INTELLIGENCE_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -4136,7 +4242,7 @@
     "prereqs": [ "INT_UP" ],
     "changes_to": [ "INT_UP_3", "INT_ALPHA" ],
     "category": [ "ALPHA" ],
-    "passive_mods": { "int_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "INTELLIGENCE_PERMANENT", "add": 2 } ] } ]
   },
   {
     "type": "mutation",
@@ -4149,7 +4255,7 @@
     "prereqs": [ "INT_UP_2" ],
     "changes_to": [ "INT_UP_4" ],
     "category": [ "ELFA" ],
-    "passive_mods": { "int_mod": 4 }
+    "mut_enchantments": [ { "values": [ { "value": "INTELLIGENCE_PERMANENT", "add": 4 } ] } ]
   },
   {
     "type": "mutation",
@@ -4162,7 +4268,7 @@
     "prereqs": [ "INT_UP_3" ],
     "threshreq": [ "THRESH_CEPHALOPOD" ],
     "category": [ "CEPHALOPOD" ],
-    "passive_mods": { "int_mod": 7 }
+    "mut_enchantments": [ { "values": [ { "value": "INTELLIGENCE_PERMANENT", "add": 7 } ] } ]
   },
   {
     "type": "mutation",
@@ -4174,7 +4280,7 @@
     "prereqs": [ "INT_UP_2" ],
     "threshreq": [ "THRESH_ALPHA" ],
     "category": [ "ALPHA" ],
-    "passive_mods": { "int_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "INTELLIGENCE_PERMANENT", "multiply": 0.5 } ] } ]
   },
   {
     "type": "mutation",
@@ -4191,7 +4297,12 @@
     "prereqs2": [ "AMORPHOUS" ],
     "threshreq": [ "THRESH_SLIME" ],
     "category": [ "SLIME" ],
-    "armor": [ { "parts": "ALL", "bash": -3 } ]
+    "armor": [ { "parts": "ALL", "bash": -3 } ],
+    "mut_enchantments": [
+      {
+        "values": [ { "value": "PAIN_PENALTY_INT", "multiply": -0.8 }, { "value": "INTELLIGENCE_PERMANENT", "multiply": 1.0 } ]
+      }
+    ]
   },
   {
     "type": "mutation",
@@ -4201,7 +4312,7 @@
     "description": "Your senses are a little keener.  +1 Perception.",
     "changes_to": [ "PER_UP_2" ],
     "leads_to": [ "BIRD_EYE" ],
-    "passive_mods": { "per_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "PERCEPTION_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -4212,7 +4323,7 @@
     "prereqs": [ "PER_UP" ],
     "changes_to": [ "PER_UP_3", "PER_ALPHA" ],
     "category": [ "ALPHA", "CHIMERA" ],
-    "passive_mods": { "per_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "PERCEPTION_PERMANENT", "add": 2 } ] } ]
   },
   {
     "type": "mutation",
@@ -4223,7 +4334,7 @@
     "prereqs": [ "PER_UP_2" ],
     "changes_to": [ "PER_UP_4" ],
     "category": [ "ELFA", "RAPTOR" ],
-    "passive_mods": { "per_mod": 4 }
+    "mut_enchantments": [ { "values": [ { "value": "PERCEPTION_PERMANENT", "add": 4 } ] } ]
   },
   {
     "type": "mutation",
@@ -4234,7 +4345,7 @@
     "prereqs": [ "PER_UP_3" ],
     "threshreq": [ "THRESH_BIRD" ],
     "category": [ "BIRD" ],
-    "passive_mods": { "per_mod": 7 }
+    "mut_enchantments": [ { "values": [ { "value": "PERCEPTION_PERMANENT", "add": 7 } ] } ]
   },
   {
     "type": "mutation",
@@ -4246,7 +4357,7 @@
     "prereqs": [ "PER_UP_2" ],
     "threshreq": [ "THRESH_ALPHA" ],
     "category": [ "ALPHA" ],
-    "passive_mods": { "per_mod": 2 }
+    "mut_enchantments": [ { "values": [ { "value": "PERCEPTION_PERMANENT", "multiply": 0.5 } ] } ]
   },
   {
     "type": "mutation",
@@ -4263,7 +4374,7 @@
     "prereqs2": [ "AMORPHOUS" ],
     "threshreq": [ "THRESH_SLIME" ],
     "category": [ "SLIME" ],
-    "passive_mods": { "per_mod": -8 }
+    "mut_enchantments": [ { "values": [ { "value": "FLASH_PROTECTION", "max": 3 }, { "value": "PERCEPTION_PERMANENT", "add": -8 } ] } ]
   },
   {
     "type": "mutation",
@@ -4280,7 +4391,12 @@
     "prereqs2": [ "AMORPHOUS" ],
     "threshreq": [ "THRESH_SLIME" ],
     "category": [ "SLIME" ],
-    "passive_mods": { "per_mod": 5 }
+    "mut_enchantments": [
+      {
+        "flags": [ "UNDERWATER_SIGHT" ],
+        "values": [ { "value": "FLASH_PROTECTION", "max": 8 }, { "value": "PERCEPTION_PERMANENT", "add": 5 } ]
+      }
+    ]
   },
   {
     "type": "mutation",
@@ -4428,6 +4544,7 @@
     "visibility": 8,
     "ugliness": 4,
     "description": "Your eyes bulge out several inches from your skull.  This does not affect your vision in any way.",
+    "types": [ "EYES" ],
     "leads_to": [ "MEMBRANE" ],
     "changes_to": [ "COMPOUND_EYES" ]
   },
@@ -4457,11 +4574,11 @@
     "type": "mutation",
     "id": "WINGS_BAT",
     "name": { "str": "Bat Wings" },
-    "points": -1,
+    "points": 1,
     "mixed_effect": true,
     "visibility": 9,
     "ugliness": 4,
-    "description": "You have a pair of large, leathery wings.  While you can fly short distances with them, it's more taxing than more aerodynamic wings would be.  They also hinder your balance, reducing your ability to dodge.",
+    "description": "You have a pair of large, leathery wings.  While you can fly short distances with them, it's more taxing than more aerodynamic wings would be.  They also hinder your balance, severely reducing your ability to dodge.",
     "cost": 150,
     "stamina": true,
     "active": true,
@@ -4478,11 +4595,11 @@
     "type": "mutation",
     "id": "WINGS_BUTTERFLY",
     "name": { "str": "Butterfly Wings" },
-    "points": -1,
+    "points": 1,
     "mixed_effect": true,
     "visibility": 10,
     "ugliness": -2,
-    "description": "You have a very large pair of brightly-colored, very beautiful wings that allow flight across short distances.  They make balancing tricky, but they certainly catch air and attention!",
+    "description": "You have a very large pair of brightly-colored, very beautiful wings that allow flight across short distances.  They make balancing tricky, making dodging much harder, but they certainly catch air and attention, and allow you to move faster overall.",
     "valid": false,
     "purifiable": false,
     "encumbrance_always": [ [ "torso", 10 ] ],
@@ -4521,6 +4638,7 @@
     "ugliness": 5,
     "description": "You smell awful.  Monsters that track scent will find you very easily, and humans will react poorly.",
     "scent_intensity": 1200,
+    "types": [ "SCENT" ],
     "prereqs": [ "SMELLY" ],
     "leads_to": [ "PHEROMONE_INSECT", "PHEROMONE_MAMMAL" ],
     "category": [ "FISH", "BEAST", "SLIME", "CHIMERA", "URSINE" ]
@@ -4586,7 +4704,7 @@
     "description": "You are a vision of beauty.  Some people will react very well to your looks, and most people will trust you immediately.",
     "cancels": [ "UGLY", "DEFORMED", "DEFORMED2", "DEFORMED3" ],
     "prereqs": [ "BEAUTIFUL" ],
-    "category": [ "RABBIT" ],
+    "category": [ "RABBIT", "ALPHA" ],
     "changes_to": [ "BEAUTIFUL3" ]
   },
   {
@@ -4765,10 +4883,12 @@
     "name": { "str": "Nausea" },
     "points": -2,
     "description": "You feel nauseated almost constantly, and are more liable to throw up from food poisoning, alcohol, etc.  You can, if desired, think yourself into vomiting, too.",
+    "types": [ "NAUSEA" ],
     "prereqs": [ "WEAKSTOMACH" ],
     "changes_to": [ "VOMITOUS" ],
     "category": [ "ALPHA" ],
-    "active": true
+    "active": true,
+    "mut_enchantments": [ { "values": [ { "value": "VOMIT_MOD", "multiply": 2 } ] } ]
   },
   {
     "type": "mutation",
@@ -4776,9 +4896,11 @@
     "name": { "str": "Vomitous" },
     "points": -3,
     "description": "You have a major digestive disorder.  Though it causes you to vomit frequently, you have found that you can trigger your vomit reflex on demand, too.",
+    "types": [ "NAUSEA" ],
     "prereqs": [ "NAUSEA" ],
     "category": [ "SLIME", "RAT", "MEDICAL", "ELFA" ],
-    "active": true
+    "active": true,
+    "mut_enchantments": [ { "values": [ { "value": "VOMIT_MOD", "multiply": 2 } ] } ]
   },
   {
     "type": "mutation",
@@ -4820,10 +4942,10 @@
     "type": "mutation",
     "id": "BODYHAIR",
     "name": { "str": "Hairy" },
-    "points": 0,
+    "points": 1,
     "visibility": 4,
     "starting_trait": true,
-    "bodytemp_modifiers": [ 0, 80 ],
+    "bodytemp_modifiers": [ 0, 250 ],
     "description": "Your body is covered in thick body hair, making you slightly warmer.",
     "category": [ "CHIMERA", "SPIDER", "MOUSE" ],
     "types": [ "SKIN" ],
@@ -4836,7 +4958,7 @@
     "name": { "str": "Rapid Metabolism" },
     "points": -2,
     "valid": false,
-    "description": "You require more resources than most, but heal more rapidly as well.  Provides weak regeneration even when not asleep.",
+    "description": "You require more food and sleep than most, but heal more rapidly as well.  Provides weak regeneration even when not asleep.",
     "types": [ "HEALING" ],
     "cancels": [ "LIGHTEATER", "COLDBLOOD", "COLDBLOOD2", "COLDBLOOD3", "COLDBLOOD4", "WAKEFUL", "WAKEFUL2", "WAKEFUL3" ],
     "prereqs": [ "HUNGER" ],
@@ -4927,7 +5049,8 @@
     "description": "You could probably sleep through a firefight.",
     "valid": false,
     "prereqs": [ "HEAVYSLEEPER" ],
-    "category": [ "BEAST", "LUPINE" ]
+    "category": [ "BEAST", "LUPINE" ],
+    "mut_enchantments": [ { "values": [ { "value": "SLEEP_PAIN_THRESH", "add": 5 }, { "value": "SLEEP_DB_RESIST", "add": 50 } ] } ]
   },
   {
     "type": "mutation",
@@ -4950,8 +5073,8 @@
     "types": [ "HEALING" ],
     "changes_to": [ "ROT2" ],
     "category": [ "ELFA" ],
-    "healing_awake": -0.002,
-    "healing_resting": -0.25
+    "healing_awake": -0.1,
+    "healing_resting": -0.1
   },
   {
     "type": "mutation",
@@ -4959,12 +5082,13 @@
     "name": { "str": "Deterioration" },
     "points": -8,
     "bodytemp_modifiers": [ -750, -750 ],
-    "description": "Your body is very slowly wasting away.",
+    "description": "Your body is slowly wasting away, and your wounds heal noticeably slower.",
     "types": [ "HEALING" ],
     "prereqs": [ "ROT1" ],
     "changes_to": [ "ROT3" ],
     "category": [ "CHIMERA" ],
-    "healing_awake": -0.02
+    "healing_awake": -0.2,
+    "healing_resting": -0.2
   },
   {
     "type": "mutation",
@@ -4972,11 +5096,12 @@
     "name": { "str": "Disintegration" },
     "points": -10,
     "bodytemp_modifiers": [ -1500, -1500 ],
-    "description": "Your body is slowly wasting away!",
+    "description": "Your body is wasting away! You need good medical care, and you need it more often.",
     "types": [ "HEALING" ],
     "prereqs": [ "ROT2" ],
     "category": [ "ALPHA" ],
-    "healing_awake": -0.08
+    "healing_awake": -0.3,
+    "healing_resting": -0.3
   },
   {
     "type": "mutation",
@@ -5006,9 +5131,9 @@
     "name": { "str": "Light Sensitive" },
     "points": -2,
     "description": "Sunlight makes you uncomfortable.  If you are outdoors and the weather is Sunny, you suffer -1 to all stats.",
-    "cancels": [ "SUNLIGHT_DEPENDENT" ],
+    "types": [ "SUNLIGHT" ],
     "changes_to": [ "TROGLO2" ],
-    "category": [ "LIZARD", "BEAST", "INSECT", "SLIME", "SPIDER" ]
+    "category": [ "BEAST", "INSECT", "SLIME", "SPIDER" ]
   },
   {
     "type": "mutation",
@@ -5016,7 +5141,7 @@
     "name": { "str": "Very Light Sensitive" },
     "points": -3,
     "description": "Sunlight makes you very uncomfortable.  If you are outdoors during the day, you suffer -1 to all stats; -2 if the weather is Sunny.",
-    "cancels": [ "SUNLIGHT_DEPENDENT" ],
+    "types": [ "SUNLIGHT" ],
     "prereqs": [ "TROGLO" ],
     "changes_to": [ "TROGLO3" ],
     "category": [ "RAT" ]
@@ -5027,7 +5152,7 @@
     "name": { "str": "Troglobite" },
     "points": -5,
     "description": "Sunlight makes you extremely uncomfortable, resulting in large penalties to all stats.",
-    "cancels": [ "SUNLIGHT_DEPENDENT" ],
+    "types": [ "SUNLIGHT" ],
     "prereqs": [ "TROGLO2" ],
     "category": [ "TROGLOBITE" ]
   },
@@ -5043,7 +5168,7 @@
     "category": [ "LIZARD", "FISH", "SLIME" ],
     "wet_protection": [ { "part": "hand_l", "good": 3 }, { "part": "hand_r", "good": 3 } ],
     "encumbrance_covered": [ [ "hand_l", 50 ], [ "hand_r", 50 ] ],
-    "passive_mods": { "dex_mod": -1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -1 } ] } ]
   },
   {
     "type": "mutation",
@@ -5188,6 +5313,7 @@
     "points": -3,
     "bodytemp_modifiers": [ 250, 250 ],
     "description": "Your body has become radioactive!  You continuously emit low levels of radiation, which slowly contaminates the world around you.",
+    "types": [ "RADIOACTIVE" ],
     "changes_to": [ "RADIOACTIVE2" ],
     "category": [ "SLIME" ]
   },
@@ -5198,6 +5324,7 @@
     "points": -5,
     "bodytemp_modifiers": [ 750, 750 ],
     "description": "Your body has become radioactive!  You continuously emit moderate levels of radiation, which contaminates the world around you.  You also produce a lot of heat.",
+    "types": [ "RADIOACTIVE" ],
     "prereqs": [ "RADIOACTIVE1" ],
     "changes_to": [ "RADIOACTIVE3" ],
     "category": [ "ELFA" ]
@@ -5209,6 +5336,7 @@
     "points": -7,
     "bodytemp_modifiers": [ 1500, 1500 ],
     "description": "Your body has become radioactive!  You continuously emit heavy levels of radiation, making your surroundings unlivable.  You also overheat fast.",
+    "types": [ "RADIOACTIVE" ],
     "prereqs": [ "RADIOACTIVE2" ]
   },
   {
@@ -5218,7 +5346,7 @@
     "points": 2,
     "visibility": 7,
     "ugliness": 6,
-    "description": "Your body is coated with a fine slime.  Protects from long-term effects of acid, though not short-term ones.  Greatly increases wet benefits.",
+    "description": "Your body is coated with a fine slime.  Protects from long-term effects of acid, though not short-term ones. It also protects from other sources of slime.  Greatly increases wet benefits.",
     "leads_to": [ "SLIME_HANDS" ],
     "changes_to": [ "VISCOUS" ],
     "category": [ "FISH", "SLIME", "TROGLOBITE", "CEPHALOPOD" ],
@@ -5233,7 +5361,8 @@
       { "part": "hand_l", "neutral": 2, "good": 3 },
       { "part": "hand_r", "neutral": 2, "good": 3 },
       { "part": "torso", "neutral": 14, "good": 26 }
-    ]
+    ],
+    "mut_enchantments": [ { "immune_fields": [ "fd_slime" ] } ]
   },
   {
     "type": "mutation",
@@ -5295,7 +5424,8 @@
     "active": true,
     "cost": 40,
     "hunger": true,
-    "thirst": true
+    "thirst": true,
+    "mut_enchantments": [ { "values": [ { "value": "CROWD_CRUSH_RESIST", "add": 8 } ] } ]
   },
   {
     "type": "mutation",
@@ -5315,7 +5445,7 @@
     "description": "Your body's ability to digest fruits, vegetables, grains and nuts is severely hampered.  You cannot eat anything besides meat.",
     "cancels": [ "VEGETARIAN", "HERBIVORE", "RUMINANT", "GRAZER" ],
     "leads_to": [ "SAPROVORE" ],
-    "category": [ "LIZARD", "SERPENT", "BEAST", "SPIDER", "CHIMERA", "RAPTOR", "FELINE" ],
+    "category": [ "SERPENT", "BEAST", "SPIDER", "CHIMERA", "RAPTOR", "FELINE" ],
     "vitamin_rates": [ [ "vitC", -1200 ] ]
   },
   {
@@ -5358,7 +5488,7 @@
     "name": { "str": "Sunlight Dependent" },
     "points": -5,
     "description": "You feel very sluggish when not in direct sunlight.  You suffer a 5% drop in speed when in shade, and a 10% drop in speed when in the dark.",
-    "cancels": [ "TROGLO", "TROGLO2", "TROGLO3" ],
+    "types": [ "SUNLIGHT" ],
     "category": [ "PLANT" ]
   },
   {
@@ -5498,9 +5628,7 @@
     "prereqs": [ "ROOTS2", "ROOTS3" ],
     "prereqs2": [ "SAPROPHAGE" ],
     "threshreq": [ "THRESH_PLANT" ],
-    "cancels": [ "SMELLY", "SMELLY2" ],
     "category": [ "PLANT" ],
-    "scent_type": "sc_flower",
     "encumbrance_covered": [ [ "foot_l", 10 ], [ "foot_r", 10 ] ]
   },
   {
@@ -5548,7 +5676,7 @@
     "name": { "str": "Cold Blooded" },
     "points": -3,
     "mixed_effect": true,
-    "description": "You are cold-blooded and rely on heat to keep moving.  Your lose 1% of your speed for every 2 (1.1) degrees below 65 F (18.3 C), but only need to eat about half as much as before.",
+    "description": "You are cold-blooded and rely on heat to keep moving.  You lose 1% of your speed for every 2 (1.1) degrees below 65 F (18.3 C), but only need to eat about half as much as before.",
     "prereqs": [ "COLDBLOOD2" ],
     "changes_to": [ "COLDBLOOD4" ],
     "types": [ "METABOLISM" ],
@@ -5562,7 +5690,7 @@
     "name": { "str": "Ectothermic" },
     "points": 0,
     "mixed_effect": true,
-    "description": "Your body has become permanently cold-blooded.  Your speed lowers or raises 1% for every 2 (1.1) degrees below or above 65 F (18.3 C).  You only need to eat half as much as an average human.",
+    "description": "Your body has become permanently cold-blooded.  Your speed lowers or rises 1% for every 2 (1.1) degrees below or above 65 F (18.3 C).  You only need to eat half as much as an average human.",
     "prereqs": [ "COLDBLOOD3" ],
     "threshreq": [ "THRESH_LIZARD", "THRESH_SERPENT", "THRESH_PLANT" ],
     "purifiable": false,
@@ -5667,7 +5795,7 @@
     "//": "Affects the torso so treat it the same as wings.",
     "restricts_gear": [ "torso" ],
     "allowed_items": [ "ALLOWS_WINGS" ],
-    "passive_mods": { "dex_mod": -2 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -2 } ] } ]
   },
   {
     "type": "mutation",
@@ -5704,7 +5832,7 @@
     "category": [ "SPIDER" ],
     "restricts_gear": [ "torso" ],
     "allowed_items": [ "ALLOWS_WINGS" ],
-    "passive_mods": { "dex_mod": -4 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": -4 } ] } ]
   },
   {
     "type": "mutation",
@@ -5759,7 +5887,7 @@
         "hardcoded_effect": true
       }
     ],
-    "passive_mods": { "dex_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -5797,7 +5925,7 @@
         "hardcoded_effect": true
       }
     ],
-    "passive_mods": { "dex_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -5835,7 +5963,7 @@
         "hardcoded_effect": true
       }
     ],
-    "passive_mods": { "dex_mod": 1 }
+    "mut_enchantments": [ { "values": [ { "value": "DEXTERITY_PERMANENT", "add": 1 } ] } ]
   },
   {
     "type": "mutation",
@@ -5851,7 +5979,8 @@
     "category": [ "CEPHALOPOD" ],
     "wet_protection": [ { "part": "torso", "ignored": 26 } ],
     "restricts_gear": [ "torso" ],
-    "armor": [ { "parts": "torso", "bash": 6, "cut": 14, "bullet": 5 } ]
+    "armor": [ { "parts": "torso", "bash": 6, "cut": 14, "bullet": 5 } ],
+    "mut_enchantments": [ { "values": [ { "value": "CARRY_STORAGE", "add": 4000 } ] } ]
   },
   {
     "type": "mutation",
@@ -5871,7 +6000,11 @@
     "wet_protection": [ { "part": "torso", "ignored": 26 } ],
     "active": true,
     "restricts_gear": [ "torso" ],
-    "armor": [ { "parts": "torso", "bash": 9, "cut": 17, "bullet": 5 } ]
+    "armor": [ { "parts": "torso", "bash": 9, "cut": 17, "bullet": 5 } ],
+    "mut_enchantments": [
+      { "conditions": [ "INACTIVE" ], "values": [ { "value": "CARRY_STORAGE", "add": 6000 } ] },
+      { "conditions": [ "ACTIVE" ], "values": [ { "value": "CROWD_CRUSH_RESIST", "add": 8 } ] }
+    ]
   },
   {
     "type": "mutation",
@@ -6177,9 +6310,10 @@
     "name": { "str": "Rabbit Ears" },
     "points": 1,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 9,
     "ugliness": -1,
-    "description": "Your ears have grown into tall, flexible and pretty rabbit ears.  They're are slender and enhance your hearing beyond the normal range.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, your ears have grown into tall, flexible and pretty rabbit ears.  They are slender and enhance your hearing beyond the normal range.",
     "valid": false,
     "types": [ "EARS" ],
     "category": [ "RABBIT" ],
@@ -6192,12 +6326,13 @@
     "name": { "str": "Rabbit Tail" },
     "points": 0,
     "starting_trait": true,
+    "random_starting_trait": false,
     "visibility": 1,
     "ugliness": -1,
-    "description": "Your stubby tail has become fuzzy and more round.  It looks adorable, but doesn't seem to serve another purpose beyond that.",
+    "description": "Through exposure to mutagen or rare pre-cataclysm cosmetic treatment, you have a stubby tail, fuzzy and round.  It looks adorable, but doesn't seem to serve another purpose beyond that.",
     "types": [ "TAIL" ],
     "cancels": [ "TAIL_STUB" ],
-    "category": [ "RABBIT", "BEAST" ],
+    "category": [ "RABBIT" ],
     "flags": [ "FURRY" ]
   },
   {
@@ -6212,7 +6347,7 @@
     "description": "Your fur keeps you covered in winter, providing 1 point of bash armor across most of your body and maintaining heat and allowing you to better tolerate cold temperatures.",
     "types": [ "SKIN" ],
     "prereqs": [ "LIGHTFUR" ],
-    "category": [ "RABBIT", "BEAST" ],
+    "category": [ "RABBIT" ],
     "armor": [
       {
         "parts": [ "torso", "head", "arm_l", "arm_r", "hand_l", "hand_r", "leg_l", "leg_r", "foot_l", "foot_r", "mouth" ],
@@ -6343,9 +6478,11 @@
     "ugliness": 4,
     "description": "Like a true fish, your eyes lack eyelids, and are instead covered by a translucent, protective membrane that blocks irritants and water, and provides 3 cut and 1 bash armor.  It also allows you to sleep with your eyes open!  Activate to cause the approach of hostile creatures to wake you up.",
     "category": [ "FISH" ],
+    "types": [ "EYES" ],
     "threshreq": [ "THRESH_FISH" ],
     "armor": [ { "parts": "eyes", "cut": 3, "bash": 1 } ],
-    "active": true
+    "active": true,
+    "mut_enchantments": [ { "flags": [ "UNDERWATER_SIGHT", "SLEEP_SIGHT" ] } ]
   },
   {
     "type": "mutation",
@@ -6384,7 +6521,8 @@
     "points": 2,
     "description": "A network of jelly-filled electroreceptors, like that of a shark, have grown throughout your face and nose.  They are very sensitive to magnetic fields, allowing you to see robots and creatures charged with electricity through walls, but being shocked will seriously mess you up.",
     "category": [ "FISH" ],
-    "mixed_effect": true
+    "mixed_effect": true,
+    "mut_enchantments": [ { "special_vision": [ "ELECTROSENSE" ] } ]
   },
   {
     "type": "mutation",
@@ -6485,7 +6623,7 @@
     "prereqs": [ "TAIL_SNAKE_OK" ],
     "prereqs2": [ "LARGE", "LARGE_OK", "HUGE", "HUGE_OK" ],
     "threshreq": [ "THRESH_SERPENT" ],
-    "passive_mods": { "str_mod": 4 },
+    "mut_enchantments": [ { "values": [ { "value": "STRENGTH_PERMANENT", "add": 4 } ] } ],
     "armor": [ { "parts": [ "leg_l", "leg_r", "foot_l", "foot_r" ], "physical": 10 } ]
   },
   {
@@ -6668,7 +6806,8 @@
     "valid": false,
     "purifiable": false,
     "profession": true,
-    "cancels": [ "ILLITERATE" ]
+    "cancels": [ "ILLITERATE" ],
+    "mut_enchantments": [ { "flags": [ "NO_READING_COMPLEXITY_PENALTY" ] } ]
   },
   {
     "type": "mutation",
@@ -6802,6 +6941,15 @@
   },
   {
     "type": "mutation",
+    "id": "DEBUG_INFINITE_SPEED",
+    "name": { "str": "Debug Infinite Speed" },
+    "points": 99,
+    "valid": false,
+    "description": "The only problem with being faster than light is that you always live in darkness.",
+    "debug": true
+  },
+  {
+    "type": "mutation",
     "id": "DEBUG_CLOAK",
     "name": { "str": "Debug Invisibility" },
     "points": 99,
@@ -6834,7 +6982,8 @@
     "points": 99,
     "valid": false,
     "description": "Be vewwy vewwy quiet.  We're hunting bugs.",
-    "debug": true
+    "debug": true,
+    "mut_enchantments": [ { "flags": [ "SILENT" ] } ]
   },
   {
     "type": "mutation",
@@ -6955,7 +7104,8 @@
     "points": -8,
     "description": "Whether from personal choice or childhood trauma, using ranged weapons is off-limits to you, even if your life depended on it.",
     "starting_trait": true,
-    "cancels": [ "GUNSHY" ],
+    "random_starting_trait": false,
+    "cancels": [ "GUNSHY", "GUNNUT", "CARRY_PERMIT" ],
     "valid": false
   },
   {
@@ -6965,7 +7115,19 @@
     "points": -4,
     "description": "Whether from personal choice or childhood trauma, using firearms is completely off-limits to you, even if your life depended on it.  Other ranged weapons, however, are totally fine.",
     "starting_trait": true,
-    "cancels": [ "BRAWLER" ],
+    "random_starting_trait": false,
+    "cancels": [ "BRAWLER", "GUNNUT", "CARRY_PERMIT" ],
+    "valid": false
+  },
+  {
+    "type": "mutation",
+    "id": "GUNNUT",
+    "name": { "str": "Gun Nut" },
+    "points": -4,
+    "description": "REAL survivors use guns!  You refuse to use crude bows, crossbows, or other primitive ranged weapons even if your life depends on it.",
+    "starting_trait": true,
+    "random_starting_trait": false,
+    "cancels": [ "BRAWLER", "GUNSHY" ],
     "valid": false
   },
   {
@@ -6985,8 +7147,22 @@
     "points": -8,
     "description": "Whether from personal choice or childhood trauma, traveling with vehicles is off-limits to you, even if your life depended on it.",
     "starting_trait": true,
+    "random_starting_trait": false,
     "valid": false,
-    "purifiable": false
+    "purifiable": false,
+    "cancels": [ "WAYFARER_SELF" ]
+  },
+  {
+    "type": "mutation",
+    "id": "WAYFARER_SELF",
+    "name": { "str": "DIWhy" },
+    "points": -3,
+    "description": "There's nothing better than a vehicle you built with your own hands, sanity and practicality be damned.  You won't even touch the controls of a vehicle you haven't constructed from scratch, even if your life depended on it.",
+    "starting_trait": true,
+    "random_starting_trait": false,
+    "valid": false,
+    "purifiable": false,
+    "cancels": [ "WAYFARER" ]
   },
   {
     "type": "mutation",
@@ -7018,7 +7194,7 @@
     "id": "NO_RANGED_CRIT",
     "name": { "str": "No ranged crit" },
     "points": 0,
-    "description": "You are not an intellectual shooter.  Your ranged shots no longer able to crit, and you more likely going to hit the body or limbs rather than the head.",
+    "description": "You are not an intellectual shooter.  Your ranged shots are no longer able to crit, and you are more likely to hit the body or limbs rather than the head.",
     "valid": false,
     "purifiable": false,
     "profession": false
@@ -7074,5 +7250,79 @@
     "valid": false,
     "purifiable": false,
     "profession": true
+  },
+  {
+    "type": "mutation",
+    "id": "CARRY_PERMIT",
+    "name": { "str": "Carry Permit" },
+    "points": 1,
+    "starting_trait": true,
+    "description": "You prepared for trouble as best as you could, though it might not be enough for the end of the world.  In addition to any weapons your profession might start with, you start with a randomly-selected common pistol and some spare mags.  (Note: What you see in character creation does not reflect what it will select at game start.)",
+    "cancels": [ "BRAWLER", "GUNSHY" ],
+    "valid": false,
+    "purifiable": false
+  },
+  {
+    "type": "mutation",
+    "id": "BLIND",
+    "name": { "str": "Blind" },
+    "points": -12,
+    "description": "You're totally blind, requiring you to cautiously feel out your surroundings.  Prevents crafting and construction aside from simple tasks that can be done blindfolded, and hinders many other actions as well.",
+    "starting_trait": true,
+    "random_starting_trait": false,
+    "valid": false,
+    "//": "Has both because `prevents` has no impact on character creation.",
+    "cancels": [
+      "NIGHTVISION",
+      "NIGHTVISION2",
+      "NIGHTVISION3",
+      "ELFA_NV",
+      "ELFA_FNV",
+      "FEL_NV",
+      "URSINE_EYE",
+      "EAGLEEYED",
+      "MYOPIC",
+      "HYPEROPIC"
+    ],
+    "prevents": [
+      "NIGHTVISION",
+      "NIGHTVISION2",
+      "NIGHTVISION3",
+      "ELFA_NV",
+      "ELFA_FNV",
+      "FEL_NV",
+      "URSINE_EYE",
+      "EAGLEEYED",
+      "MYOPIC",
+      "HYPEROPIC"
+    ],
+    "mut_enchantments": [ { "flags": [ "BLIND" ] } ]
+  },
+  {
+    "type": "mutation",
+    "id": "MANSBESTFRIEND",
+    "name": { "str": "Man's Best Friend" },
+    "description": "Man's oldest and most well known friends are all Lupines.  Somehow you've mutated something that reminds other survivors of your more domestic relatives.  A softer edge around the eyes, maybe.",
+    "category": [ "LUPINE" ],
+    "threshreq": [ "THRESH_LUPINE" ],
+    "points": 1,
+    "mixed_effect": true,
+    "social_modifiers": { "lie": -5, "persuade": 5, "intimidate": -5 }
+  },
+  {
+    "type": "mutation",
+    "id": "PACK_HUNTER",
+    "name": { "str": "Pack Hunter" },
+    "description": "Puny as they may seem, a hunter needs a pack, and some of those hairless bipeds may yet prove some worth.  You continue to gain combat skills at an elevated rate, and maintain a level of critical thinking that supports cooperation.",
+    "category": [ "LUPINE" ],
+    "types": [ "PREDATION" ],
+    "prereqs": [ "CARNIVORE" ],
+    "prereqs2": [ "PRED3" ],
+    "threshreq": [ "THRESH_LUPINE" ],
+    "points": 4,
+    "purifiable": false,
+    "flags": [ "PRED3" ],
+    "social_modifiers": { "intimidate": 4 },
+    "//": "This basically replaces Apex Predator, and has a similar boost to Predator regarding combat skills but doesn't have the social and intelligence debuffs."
   }
 ]

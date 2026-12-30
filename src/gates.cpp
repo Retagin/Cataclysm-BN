@@ -1,13 +1,5 @@
 #include "gates.h"
 
-#include <algorithm>
-#include <array>
-#include <memory>
-#include <optional>
-#include <set>
-#include <string>
-#include <vector>
-
 #include "activity_actor.h"
 #include "activity_actor_definitions.h"
 #include "avatar.h"
@@ -17,24 +9,35 @@
 #include "enums.h"
 #include "flood_fill.h"
 #include "game.h" // TODO: This is a circular dependency
-#include "generic_factory.h"
+#include "utils/generic_factory.h"
 #include "iexamine.h"
 #include "int_id.h"
 #include "item.h"
 #include "json.h"
-#include "map.h"
-#include "mapdata.h"
+#include "map/map.h"
+#include "map/mapdata.h"
 #include "messages.h"
 #include "player.h"
 #include "player_activity.h"
-#include "point.h"
-#include "string_id.h"
+#include "math/point.h"
+#include "utils/algo.h"
+#include "utils/string_id.h"
 #include "translations.h"
 #include "type_id.h"
+#include "type_id_implement.h"
 #include "units.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <set>
+#include <string>
+#include <vector>
 
 // Gates namespace
 
@@ -79,9 +82,11 @@ gate_id get_gate_id( const tripoint_bub_ms &pos )
     return gate_id( get_map().ter( pos ).id().str() );
 }
 
-generic_factory<gate_data> gates_data( "gate type" );
+generic_factory<gate_data> gates_data( "Gates", "gate" );
 
 } // namespace
+
+IMPLEMENT_STRING_AND_INT_IDS( gate_data, gates_data );
 
 void gate_data::load( const JsonObject &jo, const std::string & )
 {
@@ -139,21 +144,6 @@ bool gate_data::is_suitable_wall( const tripoint_bub_ms &pos ) const
         return wall.id() == wid;
     } );
     return iter != walls.end();
-}
-
-void gates::load( const JsonObject &jo, const std::string &src )
-{
-    gates_data.load( jo, src );
-}
-
-void gates::check()
-{
-    gates_data.check();
-}
-
-void gates::reset()
-{
-    gates_data.reset();
 }
 
 // A gate handle is adjacent to a wall section, and next to that wall section on one side or
@@ -358,7 +348,9 @@ void doors::close_door( map &m, Character &who, const tripoint_bub_ms &closep )
                 didit = true;
                 who.add_msg_if_player( m_info, _( "You push the %s out of the way." ),
                                        items_in_way.size() == 1 ? items_in_way.only_item().tname() : _( "stuff" ) );
-                who.mod_moves( -std::min( items_in_way.stored_volume() / ( max_nudge / 50 ), 100 ) );
+                const auto nudge_moves = items_in_way.stored_volume() / ( max_nudge / 50 );
+                const auto max_nudge_moves = decltype( nudge_moves ) { 100 };
+                who.mod_moves( -static_cast<int>( std::min( nudge_moves, max_nudge_moves ) ) );
 
                 if( m.has_flag( "NOITEM", closep ) ) {
                     // Just plopping items back on their origin square will displace them to adjacent squares
@@ -379,4 +371,15 @@ void doors::close_door( map &m, Character &who, const tripoint_bub_ms &closep )
         // TODO: Vary this? Based on strength, broken legs, and so on.
         who.mod_moves( -90 );
     }
+}
+
+auto doors::open_locked_door_rows( map &m, const tripoint_bub_ms &center ) -> bool
+{
+    const auto is_door = [&m]( const tripoint_bub_ms & pos ) { return m.ter( pos ) == t_door_metal_locked; };
+    auto visited = std::unordered_set<tripoint_bub_ms>();
+    const auto row = [&]( const auto & start ) { return ff::point_flood_fill_4_connected( start, visited, is_door ); };
+    auto opened = false;
+    std::ranges::for_each( m.points_in_radius( center, 3 ) | cata::ranges::flat_map( row ),
+    [&]( const auto & door ) { m.ter_set( door, t_door_metal_c ); opened = true; } );
+    return opened;
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "calendar.h"
 
 // A collection of options which are accessed frequently enough that we don't
 // want to pay the overhead of a string lookup each time one is tested.
@@ -29,6 +30,8 @@ extern bool json_report_strict;
  * but can be toggled in sdl build.
  */
 extern bool use_tiles;
+/** Render-only colored light tinting. Always false for non-TILES builds. */
+extern bool colored_lighting;
 
 /**
  * Enable pinyin-based fallback matching for Chinese search text.
@@ -58,14 +61,8 @@ extern bool display_object_ids;
  */
 extern bool trigdist;
 
-/** 3D FoV enabled/disabled. */
-extern bool fov_3d;
-
-/** 3D FoV range, in Z levels, in both directions. */
-extern int fov_3d_z_range;
-
-/** 3D FoV horizontal occlusion: clip vertical-cast results with per-z 2D horizontal shadow passes. */
-extern bool fov_3d_occlusion;
+/** Angled sunlight shadows: trace direct natural light along the current sun angle. */
+extern bool angled_sunlight_shadows;
 
 /** High-sprite occlusion handling mode: 0 off, 1 always, 2 automatic. */
 extern int prevent_occlusion;
@@ -104,6 +101,8 @@ extern int PICKUP_RANGE;
  */
 extern bool dont_debugmsg;
 
+// If true, add messages for why activities aren't entering skip state.
+extern bool log_activity_skip_state;
 
 /** Monster LOD (level-of-detail) options. */
 extern bool monster_lod_enabled;
@@ -119,8 +118,16 @@ extern int  activity_skip_monster_lod_gate;
 /** Out-of-bubble world-tick options. */
 extern bool reality_bubble_fire_spread;
 
+/** How visibility attenuation scales relative to the reality bubble hard cap. */
+enum class visibility_scaling_mode {
+    perfect,
+    smart,
+    no_scale
+};
+extern visibility_scaling_mode visibility_scaling;
+
 extern bool lazy_border_enabled;
-extern int retained_omt_cache_multiplier;
+extern int retained_omt_cache_length;
 
 /**
  * Maximum number of fire-spread-loaded submaps allowed across all dimensions
@@ -153,6 +160,11 @@ extern bool parallel_monster_planning;
 extern int  monster_plan_chunk_size;
 extern bool parallel_map_cache;
 extern bool parallel_scent_update;
+
+extern bool activity_skip_sound_skip;
+extern bool activity_skip_npc_skip;
+extern bool activity_skip_mon_skip;
+extern time_duration activity_skip_stat_update_ticks;
 
 /* Options related to fungal activity */
 struct FungalOptions {
@@ -200,8 +212,4 @@ enum class error_log_format_t {
     // See https://docs.github.com/en/free-pro-team@latest/actions/reference/workflow-commands-for-github-actions#setting-an-error-message
     github_action,
 };
-#ifndef CATA_IN_TOOL
 extern error_log_format_t error_log_format;
-#else
-constexpr error_log_format_t error_log_format = error_log_format_t::human_readable;
-#endif

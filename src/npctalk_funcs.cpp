@@ -1,4 +1,44 @@
+#include "auto_pickup.h"
+#include "avatar.h"
+#include "bionics.h"
+#include "game/bodypart.h"
+#include "calendar.h"
+#include "cata_utility.h"
+#include "character_display.h"
+#include "character_id.h"
+#include "character_martial_arts.h"
+#include "debug.h"
+#include "enums.h"
+#include "event/event.h"
+#include "event/event_bus.h"
+#include "faction.h"
+#include "game.h"
+#include "game_constants.h"
+#include "game_inventory.h"
+#include "item.h"
+#include "math/line.h"
+#include "magic/magic.h"
+#include "map/map.h"
+#include "messages.h"
+#include "game/mission.h"
+#include "monster.h"
+#include "morale_types.h"
+#include "mutation.h"
+#include "npc.h"
 #include "npctalk.h" // IWYU pragma: associated
+#include "npctrade.h"
+#include "output.h"
+#include "overmap/overmap.h"
+#include "overmap/overmapbuffer.h"
+#include "pimpl.h"
+#include "player.h"
+#include "player_activity.h"
+#include "pldata.h"
+#include "math/point.h"
+#include "rng.h"
+#include "utils/string_id.h"
+#include "translations.h"
+#include "ui.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -8,50 +48,10 @@
 #include <string>
 #include <vector>
 
-#include "auto_pickup.h"
-#include "avatar.h"
-#include "bionics.h"
-#include "bodypart.h"
-#include "calendar.h"
-#include "cata_utility.h"
-#include "character_id.h"
-#include "character_display.h"
-#include "character_martial_arts.h"
-#include "debug.h"
-#include "enums.h"
-#include "event.h"
-#include "event_bus.h"
-#include "faction.h"
-#include "game.h"
-#include "game_constants.h"
-#include "game_inventory.h"
-#include "item.h"
-#include "line.h"
-#include "magic.h"
-#include "map.h"
-#include "messages.h"
-#include "mission.h"
-#include "monster.h"
-#include "morale_types.h"
-#include "mutation.h"
-#include "npc.h"
-#include "npctrade.h"
-#include "output.h"
-#include "overmap.h"
-#include "overmapbuffer.h"
-#include "pimpl.h"
-#include "player.h"
-#include "player_activity.h"
-#include "pldata.h"
-#include "point.h"
-#include "rng.h"
-#include "string_id.h"
-#include "translations.h"
-#include "ui.h"
-
 static const activity_id ACT_FIND_MOUNT( "ACT_FIND_MOUNT" );
 static const activity_id ACT_MOVE_LOOT( "ACT_MOVE_LOOT" );
 static const activity_id ACT_MULTIPLE_BUTCHER( "ACT_MULTIPLE_BUTCHER" );
+static const activity_id ACT_MULTIPLE_DISSECT( "ACT_MULTIPLE_DISSECT" );
 static const activity_id ACT_MULTIPLE_CHOP_PLANKS( "ACT_MULTIPLE_CHOP_PLANKS" );
 static const activity_id ACT_MULTIPLE_CHOP_TREES( "ACT_MULTIPLE_CHOP_TREES" );
 static const activity_id ACT_MULTIPLE_CONSTRUCTION( "ACT_MULTIPLE_CONSTRUCTION" );
@@ -84,6 +84,9 @@ static const flag_id flag_BIONIC_WEAPON( "BIONIC_WEAPON" );
 static const mtype_id mon_chicken( "mon_chicken" );
 static const mtype_id mon_cow( "mon_cow" );
 static const mtype_id mon_horse( "mon_horse" );
+
+static const trait_id trait_NPC_STATIC_NPC( "NPC_STATIC_NPC" );
+static const trait_id trait_NPC_STARTING_NPC( "NPC_STARTING_NPC" );
 
 struct itype;
 
@@ -257,6 +260,11 @@ void talk_function::do_butcher( npc &p )
     p.assign_activity( ACT_MULTIPLE_BUTCHER );
 }
 
+void talk_function::do_dissect( npc &p )
+{
+    p.assign_activity( ACT_MULTIPLE_DISSECT );
+}
+
 void talk_function::do_chop_plank( npc &p )
 {
     p.assign_activity( ACT_MULTIPLE_CHOP_PLANKS );
@@ -352,7 +360,10 @@ void talk_function::stop_guard( npc &p )
 {
     if( !p.is_player_ally() ) {
         p.set_attitude( NPCATT_NULL );
-        p.set_mission( NPC_MISSION_NULL );
+        // Don't let static NPCs start acting like dynamic NPCs.
+        if( !p.has_trait( trait_NPC_STARTING_NPC ) && !p.has_trait( trait_NPC_STATIC_NPC ) ) {
+            p.set_mission( NPC_MISSION_NULL );
+        }
         return;
     }
     p.set_attitude( NPCATT_FOLLOW );
@@ -374,6 +385,7 @@ void talk_function::wake_up( npc &p )
     p.remove_effect( effect_lying_down );
     p.remove_effect( effect_npc_suspend );
     p.remove_effect( effect_sleep );
+    p.sleep_at_this_pos = std::nullopt;
     // TODO: Get mad at player for waking us up unless we're in danger
 }
 
@@ -488,19 +500,19 @@ void talk_function::give_equipment( npc &p )
     p.add_effect( effect_asked_for_item, 3_hours );
 }
 
-static void give_aid_to( Character &guy )
+static void give_aid_to( Character &you )
 {
-    for( const bodypart_id &bp : guy.get_all_body_parts() ) {
+    for( const bodypart_id &bp : you.get_all_body_parts() ) {
         bodypart_str_id bp_healed = bp->main_part;
-        guy.heal( bp_healed, 5 * rng( 2, 5 ) );
-        if( guy.has_effect( effect_bite, bp_healed ) ) {
-            guy.remove_effect( effect_bite, bp_healed );
+        you.heal( bp_healed, 5 * rng( 2, 5 ) );
+        if( you.has_effect( effect_bite, bp_healed ) ) {
+            you.remove_effect( effect_bite, bp_healed );
         }
-        if( guy.has_effect( effect_bleed, bp_healed ) ) {
-            guy.remove_effect( effect_bleed, bp_healed );
+        if( you.has_effect( effect_bleed, bp_healed ) ) {
+            you.remove_effect( effect_bleed, bp_healed );
         }
-        if( guy.has_effect( effect_infected, bp_healed ) ) {
-            guy.remove_effect( effect_infected, bp_healed );
+        if( you.has_effect( effect_infected, bp_healed ) ) {
+            you.remove_effect( effect_infected, bp_healed );
         }
     }
 }
@@ -522,9 +534,9 @@ void talk_function::give_all_aid( npc &p )
     Character &u = get_player_character();
 
     give_aid_to( get_player_character() );
-    for( npc &guy : g->all_npcs() ) {
-        if( guy.is_walking_with() && rl_dist( guy.bub_pos(), u.bub_pos() ) < PICKUP_RANGE ) {
-            give_aid_to( guy );
+    for( npc &npc_ : g->all_npcs() ) {
+        if( npc_.is_walking_with() && rl_dist( npc_.bub_pos(), u.bub_pos() ) < PICKUP_RANGE ) {
+            give_aid_to( npc_ );
         }
     }
 
@@ -547,23 +559,25 @@ static void generic_barber( const std::string &mut_type )
     int index = 0;
     hair_menu.addentry( index, true, 'q', _( "Actually…  I've changed my mind." ) );
     std::vector<trait_id> hair_muts = get_mutations_in_type( mut_type );
-    trait_id cur_hair;
     for( auto elem : hair_muts ) {
-        if( g->u.has_trait( elem ) ) {
-            cur_hair = elem;
-        }
         index += 1;
         hair_menu.addentry( index, true, MENU_AUTOASSIGN, elem.obj().name() );
     }
     hair_menu.query();
     int choice = hair_menu.ret;
     if( choice != 0 ) {
-        if( g->u.has_trait( cur_hair ) ) {
-            g->u.remove_mutation( cur_hair, true );
-        }
-        g->u.set_mutation( hair_muts[ choice - 1 ] );
+        talk_function::change_cosmetic_trait( g->u, hair_muts[ choice - 1 ] );
         add_msg( m_info, _( "You get a trendy new cut!" ) );
     }
+}
+
+auto talk_function::change_cosmetic_trait( Character &who, const trait_id &trait ) -> void
+{
+    // unset_mutation keeps a starting hairstyle off. remove_mutation would give it back.
+    for( const trait_id &other : get_mutations_in_types( trait->types ) ) {
+        who.unset_mutation( other );
+    }
+    who.set_mutation( trait );
 }
 
 void talk_function::barber_beard( npc &/*p*/ )
@@ -633,9 +647,9 @@ void talk_function::buy_10_logs( npc &p )
     }
 
     const tripoint_abs_omt site = random_entry( places_om );
-    tinymap bay;
-    bay.load( project_to<coords::sm>( site ), false );
-    bay.spawn_item( point_bub_ms( 7, 15 ), "log", 10 );
+    map bay( 2 );
+    bay.load( project_to<coords::sm>( site.xy() ), false );
+    bay.spawn_item( tripoint_bub_ms( 7, 15, site.z() ), "log", 10 );
 
     p.add_effect( effect_currently_busy, 1_days );
     add_msg( m_good, _( "%s drops the logs off in the garage…" ), p.name );
@@ -665,9 +679,9 @@ void talk_function::buy_100_logs( npc &p )
     }
 
     const tripoint_abs_omt site = random_entry( places_om );
-    tinymap bay;
-    bay.load( project_to<coords::sm>( site ), false );
-    bay.spawn_item( point_bub_ms( 7, 15 ), "log", 100 );
+    map bay( 2 );
+    bay.load( project_to<coords::sm>( site.xy() ), false );
+    bay.spawn_item( tripoint_bub_ms( 7, 15, site.z() ), "log", 100 );
 
     p.add_effect( effect_currently_busy, 7_days );
     add_msg( m_good, _( "%s drops the logs off in the garage…" ), p.name );
@@ -745,10 +759,15 @@ void talk_function::leave( npc &p )
     if( new_solo_fac ) {
         new_solo_fac->known_by_u = true;
     }
-    p.chatbin.first_topic = "TALK_STRANGER_NEUTRAL";
+    p.chatbin.first_topic = "TALK_STRANGER_FRIENDLY";
     p.set_attitude( NPCATT_NULL );
-    p.mission = NPC_MISSION_NULL;
-    p.long_term_goal_action();
+    // Static NPCs should resume remaining static, dynanic NPCs resume acting dynamic.
+    if( p.has_trait( trait_NPC_STARTING_NPC ) || p.has_trait( trait_NPC_STATIC_NPC ) ) {
+        p.mission = NPC_MISSION_GUARD;
+    } else {
+        p.mission = NPC_MISSION_NULL;
+        p.long_term_goal_action();
+    }
 }
 
 void talk_function::stop_following( npc &p )
@@ -920,10 +939,10 @@ npc *pick_follower()
     std::vector<npc *> followers;
     std::vector<tripoint_bub_ms> locations;
 
-    for( npc &guy : g->all_npcs() ) {
-        if( guy.is_player_ally() && g->u.sees( guy ) ) {
-            followers.push_back( &guy );
-            locations.push_back( guy.bub_pos() );
+    for( npc &npc_ : g->all_npcs() ) {
+        if( npc_.is_player_ally() && g->u.sees( npc_ ) ) {
+            followers.push_back( &npc_ );
+            locations.push_back( npc_.bub_pos() );
         }
     }
 
@@ -962,9 +981,9 @@ void talk_function::set_npc_pickup( npc &p )
 void talk_function::npc_die( npc &p )
 {
     p.die( nullptr );
-    const shared_ptr_fast<npc> guy = get_overmapbuffer( p.get_dimension() ).find_npc( p.getID() );
-    if( guy && !guy->is_dead() ) {
-        guy->marked_for_death = true;
+    const shared_ptr_fast<npc> npc_ = get_overmapbuffer( p.get_dimension() ).find_npc( p.getID() );
+    if( npc_ && !npc_->is_dead() ) {
+        npc_->marked_for_death = true;
     }
 }
 
@@ -985,4 +1004,9 @@ void talk_function::npc_thankful( npc &p )
 void talk_function::clear_overrides( npc &p )
 {
     p.rules.clear_overrides();
+}
+
+void talk_function::go_to_sleep( npc &p )
+{
+    p.execute_action( "npc_sleep" );
 }

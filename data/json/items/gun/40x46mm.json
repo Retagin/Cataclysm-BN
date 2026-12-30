@@ -43,6 +43,7 @@
     "dispersion": 270,
     "durability": 9,
     "clip_size": 1,
+    "loudness": 12,
     "reload": 150
   },
   {
@@ -122,6 +123,7 @@
     "dispersion": 140,
     "durability": 9,
     "clip_size": 4,
+    "loudness": -20,
     "valid_mod_locations": [
       [ "accessories", 4 ],
       [ "brass catcher", 1 ],
@@ -176,7 +178,7 @@
     "copy-from": "launcher_base",
     "type": "GUN",
     "name": { "str": "deployed grenade launcher" },
-    "description": "A grenade launcher mounted onto your right-hand wrist.  It contains integrated ballistic calculator and quick load mechanism.  Adaptive caliber allow to load most types grenades.",
+    "description": "A grenade launcher mounted onto your right-hand wrist.  It contains an integrated ballistic calculator and a quick load mechanism.  Its adaptive caliber allows most types of grenades to be loaded.",
     "volume": "2250 ml",
     "price": "0 cent",
     "to_hit": -2,
@@ -189,6 +191,7 @@
     "durability": 6,
     "clip_size": 3,
     "reload": 150,
+    "loudness": -20,
     "flags": [ "NEVER_JAMS", "NO_UNWIELD", "TRADER_AVOID", "RELOAD_ONE" ]
   }
 ]

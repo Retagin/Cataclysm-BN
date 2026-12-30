@@ -1,23 +1,5 @@
 #include "sounds.h"
 
-#include <algorithm>
-#include <array>
-#include <bitset>
-#include <chrono>
-#include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <memory>
-#include <optional>
-#include <ostream>
-#include <set>
-#include <system_error>
-#include <unordered_map>
-#include <utility>
-#include <vector>
-#include <queue>
-
 #include "active_tile_data.h"
 #include "avatar.h"
 #include "calendar.h"
@@ -32,44 +14,65 @@
 #include "game_constants.h"
 #include "item.h"
 #include "itype.h"
-#include "line.h"
-#include "map.h"
+#include "math/line.h"
+#include "map/map.h"
+#include "map/mapbuffer.h"
+#include "map/mapdata.h"
+#include "map/submap.h"
 #include "map_iterator.h"
-#include "mapdata.h"
 #include "messages.h"
-#include "monfaction.h"
+#include "game/monfaction.h"
 #include "monster.h"
+#include "mtype.h"
 #include "npc.h"
-#include "overmapbuffer.h"
-#include "overmapbuffer_registry.h"
+#include "overmap/omdata.h"
+#include "overmap/overmapbuffer.h"
+#include "overmap/overmapbuffer_registry.h"
 #include "player.h"
 #include "player_activity.h"
-#include "point.h"
+#include "math/point.h"
+#include "profile.h"
 #include "rng.h"
 #include "safemode_ui.h"
-#include "string_formatter.h"
-#include "string_id.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
+#include "thread_pool.h"
 #include "translations.h"
 #include "type_id.h"
 #include "units.h"
 #include "units_angle.h"
-#include "veh_type.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
-#include "weather.h"
-#include "profile.h"
-#include "omdata.h"
-#include "submap.h"
-#include "mtype.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
+#include "weather/weather.h"
+#include "weather/wind_noise.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bitset>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <queue>
+#include <ranges>
+#include <set>
+#include <system_error>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #if defined(SDL_SOUND)
 #   include <thread>
 #   if defined(_WIN32) && !defined(_MSC_VER)
 #       include "mingw.thread.h"
 #   endif
-
-#   define dbg(x) DebugLogFL((x),DC::SDL)
 #endif
 
 weather_type_id previous_weather;
@@ -90,14 +93,25 @@ static const efftype_id effect_narcosis( "narcosis" );
 static const efftype_id effect_sleep( "sleep" );
 static const efftype_id effect_slept_through_alarm( "slept_through_alarm" );
 
-static const trait_id trait_HEAVYSLEEPER2( "HEAVYSLEEPER2" );
-static const trait_id trait_HEAVYSLEEPER( "HEAVYSLEEPER" );
-
 static const itype_id fuel_type_muscle( "muscle" );
 static const itype_id fuel_type_wind( "wind" );
 static const itype_id fuel_type_battery( "battery" );
 
 static const itype_id itype_weapon_fire_suppressed( "weapon_fire_suppressed" );
+
+static const enchantment_value_id ench_val_SLEEP_DB_RESIST( "SLEEP_DB_RESIST" );
+
+static const std::unordered_set<sounds::sound_t> NO_STACK_SOUND_TYPES = {
+    sounds::sound_t::background,
+    sounds::sound_t::weather,
+    sounds::sound_t::music,
+    sounds::sound_t::movement,
+    sounds::sound_t::speech,
+    sounds::sound_t::electronic_speech,
+    sounds::sound_t::activity,
+    sounds::sound_t::destructive_activity,
+    sounds::sound_t::alarm,
+};
 
 // For use with the floodfill logic.
 static constexpr auto tile_structure_sound_absorption_tier = std::array<short, 4>
@@ -338,7 +352,7 @@ static short svol_at( const sound_instance_cache &sound_inst, const tripoint_bub
                                     vertical_escape_vol > sound_inst.base_distance_vol_by_dir[san_dir] ) ? ( (
                                                 sound_inst.origin.z() <= tri.z() ) ? SDI_UP : SDI_DOWN ) : san_dir;
         add_msg( m_debug,
-                 _( "Error in sounds::svol:at(). Sound [ %1s ] from %i:%i:%i with origin volume of %i dB, has impossible escape vol in %i direction of %i mdB." ),
+                 "Error in sounds::svol:at(). Sound [ %1s ] from %i:%i:%i with origin volume of %i dB, has impossible escape vol in %i direction of %i mdB.",
                  sound_inst.sound.description, sound_inst.sound.origin.x(), sound_inst.sound.origin.y(),
                  sound_inst.sound.origin.z(), sound_inst.sound.volume, actualdir, vol_escape );
     }
@@ -351,7 +365,7 @@ static short svol_at( const sound_instance_cache &sound_inst, const tripoint_bub
     if( zadj < 0 || zadj > MAXIMUM_VOLUME_ATMOSPHERE || cumulative_dist_loss < 0 ||
         cumulative_dist_loss > MAXIMUM_VOLUME_ATMOSPHERE ) {
         add_msg( m_debug,
-                 _( "Error in sounds::svol:at(). Calced Escape Vol of %i mdB, Calced vol_z_adjust of %i mdB, Calced cumulative distance loss of %i mdB across %i tiles from heard sound [ %1s ] at %i:%i:%i to heard location %i:%i:%i" ),
+                 "Error in sounds::svol:at(). Calced Escape Vol of %i mdB, Calced vol_z_adjust of %i mdB, Calced cumulative distance loss of %i mdB across %i tiles from heard sound [ %1s ] at %i:%i:%i to heard location %i:%i:%i",
                  vol_escape, zadj, cumulative_dist_loss, distance, sound_inst.sound.description,
                  sound_inst.sound.origin.x(), sound_inst.sound.origin.y(),
                  sound_inst.sound.origin.z(), tri.x(), tri.y(), tri.z() );
@@ -363,7 +377,7 @@ static short svol_at( const sound_instance_cache &sound_inst, const tripoint_bub
                                     vertical_escape_vol > sound_inst.base_distance_vol_by_dir[san_dir] ) ? ( (
                                                 sound_inst.origin.z() <= tri.z() ) ? SDI_UP : SDI_DOWN ) : san_dir;
         add_msg( m_debug,
-                 _( "Error in sounds::svol:at(). Sound [ %1s ] from %i:%i:%i with origin volume of %i dB, has impossible heard vol in %i direction of %i mdB at a distance of %i manhattan.xt" ),
+                 "Error in sounds::svol:at(). Sound [ %1s ] from %i:%i:%i with origin volume of %i dB, has impossible heard vol in %i direction of %i mdB at a distance of %i manhattan.xt",
                  sound_inst.sound.description, sound_inst.sound.origin.x(), sound_inst.sound.origin.y(),
                  sound_inst.sound.origin.z(), sound_inst.sound.volume, actualdir, heard_volume, distance );
     }
@@ -437,15 +451,25 @@ static short terrain_sound_attenuation( tripoint_abs_omt omtpos, season_type sea
 
 void map::cull_heard_sounds()
 {
+    int soundnumbefore = 0;
+    int soundlistnum = 0;
+    int soundnumafter = 0;
+
     //If we dont clear our filtered sounds list map, there *will* be errors.
-    const int soundnumbefore = m_sound_cache.sound_instances.size();
-    const int soundlistnum = m_sound_cache.sound_list_filtered.size();
+    soundnumbefore = m_sound_cache.sound_instances.size();
+    soundlistnum = m_sound_cache.sound_list_filtered.size();
     m_sound_cache.sound_list_filtered.clear();
-    //Now we can safely cull sounds.
-    std::erase_if( m_sound_cache.sound_instances, []( const auto & sound ) {
+
+    auto check_if_heard = []( auto & sound ) {
         return sound.heard_by_monsters && sound.heard_by_player && sound.heard_by_npcs;
-    } );
-    const int soundnumafter = m_sound_cache.sound_instances.size();
+    };
+
+    //Now we can safely cull sounds.
+    /*std::erase_if( m_sound_cache.sound_instances, []( const auto & sound ) {
+        return sound.heard_by_monsters && sound.heard_by_player && sound.heard_by_npcs;
+    } );*/
+    std::erase_if( m_sound_cache.sound_instances, check_if_heard );
+    soundnumafter = m_sound_cache.sound_instances.size();
     m_sound_cache.sounds_culled_this_turn += ( std::max( 0, soundnumbefore - soundnumafter ) );
     m_sound_cache.filtered_sound_lists_cleared += soundlistnum;
 
@@ -865,7 +889,7 @@ void map::flood_fill_sound( const sound_event soundevent, const int zlev )
 
         // The sound cache should be built out by now.
         // Add our new sound cache to the games sound_caches vector.
-        // add_msg(m_debug, _("Attempting to add sound_cache with origin %i x: %i y: %i z and source volume %i to sound_caches vector ."), temp_sound_cache.sound.origin.x, temp_sound_cache.sound.origin.y, temp_sound_cache.sound.origin.z, temp_sound_cache.sound.volume );
+        // add_msg(m_debug, "Attempting to add sound_cache with origin %i x: %i y: %i z and source volume %i to sound_caches vector .", temp_sound_cache.sound.origin.x, temp_sound_cache.sound.origin.y, temp_sound_cache.sound.origin.z, temp_sound_cache.sound.volume );
         m_sound_cache.sound_instances.push_back( temp_sound_cache );
     }
 
@@ -939,7 +963,7 @@ void map::batch_flood_fill_sounds()
             if( flooded_sound.origin.z() != z ) {
                 // We still floodfill these sounds out later, just when we get to the right z-level.
                 continue;
-            } else if( flooded_sound.volume < 7 ) {
+            } else if( flooded_sound.volume < 7 || !inbounds( flooded_sound.origin ) ) {
                 num_invalidated_sounds++;
                 continue;
             } else {
@@ -1242,9 +1266,9 @@ void map::batch_flood_fill_sounds()
 
                 // The sound cache should be built out by now.
                 // Add our new sound cache to the games sound_caches vector.
-                // add_msg(m_debug, _("Attempting to add sound_cache with origin %i x: %i y: %i z and source volume %i to sound_caches vector ."), temp_sound_cache.sound.origin.x, temp_sound_cache.sound.origin.y, temp_sound_cache.sound.origin.z, temp_sound_cache.sound.volume );
+                // add_msg(m_debug, "Attempting to add sound_cache with origin %i x: %i y: %i z and source volume %i to sound_caches vector .", temp_sound_cache.sound.origin.x, temp_sound_cache.sound.origin.y, temp_sound_cache.sound.origin.z, temp_sound_cache.sound.volume );
                 m_sound_cache.sound_instances.push_back( temp_sound_cache );
-                // add_msg(m_debug, _("Sound cache added to vector"));
+                // add_msg(m_debug, "Sound cache added to vector");
                 if( temp_sound_cache.from_monster ) {
                     num_processed_mon_sounds++;
                 } else if( temp_sound_cache.from_npc ) {
@@ -1332,6 +1356,18 @@ auto submap::rebuild_absorption_cache( const map &m, const tripoint_bub_sm &grid
     auto sm_ms_to_cv_rel_adj = point{1, 1};
     // The bubble tripoint location of 0,0 in our cv envelope, which is -1,-1 from our submap 0,0.
     const tripoint_bub_ms cv_abs_trip = abs_trip + cv_to_sm_ms_rel_adj;
+    // Get each neighbor submap once from the active view. Index 0, 1 and 2 are the -1, 0 and +1 side.
+    const auto &mb = m.get_mapbuffer();
+    auto neighbors = std::array<std::array<const submap *, 3>, 3> {};
+    for( const auto dx : std::views::iota( -1, 2 ) ) {
+        for( const auto dy : std::views::iota( -1, 2 ) ) {
+            const auto view = m.active_submap_view( map_local_to_abs( m, grid_pos + point{ dx, dy } ) );
+            neighbors[dx + 1][dy + 1] = view ? &view->get_submap() : nullptr;
+        }
+    }
+    const auto side = []( const uint8_t v, const uint8_t max ) {
+        return v == 0 ? 0 : v == max ? 2 : 1;
+    };
 
     for( uint8_t x = 0; x < checkvars_envelope_max_x; x++ ) {
         for( uint8_t y = 0; y < checkvars_envelope_max_y; y++ ) {
@@ -1346,11 +1382,18 @@ auto submap::rebuild_absorption_cache( const map &m, const tripoint_bub_sm &grid
                     continue;
                 } else {
                     const auto &tidx = lev_cache.idx( tile.x(), tile.y() );
-                    const auto &ter = m.ter( tile );
-                    const auto &furn = m.furn( tile );
+                    // Read terrain, furniture and outside like map::ter, map::furn and map::is_outside.
+                    const auto pocket_edge = mb.is_outside_pocket_dimension_bounds( map_local_to_abs( m, tile ) );
+                    const auto l = point_sm_ms( ( x + SEEX - 1 ) % SEEX, ( y + SEEY - 1 ) % SEEY );
+                    const submap *const nsm = neighbors[side( x, checkvars_boundary_max_x )][side( y,
+                                              checkvars_boundary_max_y )];
+                    const auto ter = pocket_edge ? mb.get_boundary_terrain() :
+                                     nsm != nullptr ? nsm->get_ter( l ) : t_null;
+                    const auto furn = pocket_edge || nsm == nullptr ? f_null : nsm->get_furn( l );
                     // Rather common for tents, standalone curtains, and other such oddities to have one of these. These will count for adjacency purposes, so long as they are not permeable.
                     cv[7] = furn->has_flag( TFLAG_NO_SCENT ) || furn->has_flag( TFLAG_BLOCK_WIND );
-                    cv[2] = m.is_outside( tile );
+                    cv[2] = nsm == nullptr || nsm->outside_dirty ? m.is_outside( tile ) :
+                            nsm->outside_cache[l.x()][l.y()];
                     cv[3] = ( !at_max_zlev ) ? above->floor_cache[tidx] > 0 : false;
                     // There are something like 5 pieces of furniture with the reduce scent flag, and most of them are cardboard walls that are also permeable. Fine to not check that.
                     cv[4] = ter->has_flag( TFLAG_PERMEABLE ) || ter->has_flag( TFLAG_REDUCE_SCENT ) ||
@@ -1402,7 +1445,7 @@ auto submap::rebuild_absorption_cache( const map &m, const tripoint_bub_sm &grid
                 const auto &furn = get_furn( sm_tile ).obj();
                 // Rather common for tents, standalone curtains, and other such oddities to have one of these. These will count for adjacency purposes, so long as they are not permeable.
                 cv[7] = furn.has_flag( TFLAG_NO_SCENT ) || furn.has_flag( TFLAG_BLOCK_WIND );
-                cv[2] = m.is_outside( tile );
+                cv[2] = outside_cache[sm_tile.x()][sm_tile.y()];
                 cv[3] = ( !at_max_zlev ) ? ( above->floor_cache[tidx] != 0 ) : false;
                 // There are something like 5 pieces of furniture with the reduce scent flag, and most of them are cardboard walls that are also permeable. Fine to not check that.
                 cv[4] = ter.has_flag( TFLAG_PERMEABLE ) || ter.has_flag( TFLAG_REDUCE_SCENT ) ||
@@ -1486,11 +1529,12 @@ auto submap::rebuild_absorption_cache( const map &m, const tripoint_bub_sm &grid
     for( const auto &sp : submap_tiles() ) {
         const tripoint_bub_ms &btri = abs_trip + sp.raw();
         // See if there is a vehicle in our given tripoint.
-        // If there is, if there is a full board or a closed door, return thick barrier sound absorption.
+        // If there is, if there is a full board, a closed door, or a window, return thick barrier sound absorption.
         // We could technically run through checking adjacent tiles as we do below, but vehicles are dynamic and rechecking all of the vehicles tiles every turn would not provide enough benifit.
         if( const auto &vp = m.veh_at( btri ) ) {
             if( vp.part_with_feature( "FULL_BOARD", true ) || ( vp.obstacle_at_part() &&
-                    vp.part_with_feature( "OPENABLE", true ) ) ) {
+                    ( vp.part_with_feature( VPFLAG_OPENABLE, true ) ||
+                      vp->part_with_feature( VPFLAG_WINDOW, true ) ) ) ) {
                 absorption_cache[sp.x()][sp.y()] = SOUND_ABSORPTION_THICK_BARRIER;
                 sound_wall_cache[sp.x()][sp.y()] = true;
                 continue;
@@ -1716,7 +1760,8 @@ bool map::build_absorption_cache( const int zlev )
         for( int smy = 0; smy < my_MAPSIZE; ++smy ) {
 
             const auto sm_pos = tripoint_bub_sm( smx, smy, zlev );
-            auto *cur_submap = get_submap_at_grid( sm_pos );
+            auto *cur_submap = get_mapbuffer().lookup_submap_in_memory(
+                                   map_local_to_abs( *this, sm_pos ) );
             const auto sm_offset = project_to<coords::ms>( sm_pos );
 
             if( cur_submap == nullptr ) {
@@ -1849,6 +1894,13 @@ static std::unordered_map<tripoint_bub_ms, sound_event> sound_markers;
 
 void sounds::sound( const sound_event &soundevent )
 {
+    // Worker-safe mapgen (e.g. a building collapse bash during background OMT
+    // generation) can reach this, but the sound system mutates the global player
+    // map's sound cache, which is not thread-safe and would be meaningless for an
+    // area still being generated. Drop sounds raised off the main thread.
+    if( is_pool_worker_thread() ) {
+        return;
+    }
     // Make a copy so that when our referenced sound event inevitably goes out of scope things dont explode.
     auto temp_se = soundevent;
     // Make sure our sound came from a valid inbounds location.
@@ -1859,10 +1911,10 @@ void sounds::sound( const sound_event &soundevent )
         map.m_sound_cache.sounds_this_turn++;
     } else {
         add_msg( m_debug,
-                 _( "Maximum number of attempted floodfills in a turn reached!" ) );
+                 "Maximum number of attempted floodfills in a turn reached!" );
         map.m_sound_cache.sounds_this_turn = 0;
         add_msg( m_debug,
-                 _( "Sound instances vector contained %i sounds before emergency flush." ),
+                 "Sound instances vector contained %i sounds before emergency flush.",
                  map.m_sound_cache.sound_instances.size() );
         map.m_sound_cache.sound_instances.clear();
 
@@ -1884,7 +1936,7 @@ void sounds::sound( const sound_event &soundevent )
     if( temp_se.volume < 16 ) {
 
         add_msg( m_debug,
-                 _( "Sound with description [ %1s ] at %i:%i with a volume %i too quiet for propagation." ),
+                 "Sound with description [ %1s ] at %i:%i with a volume %i too quiet for propagation.",
                  temp_se.description, temp_se.origin.x(), temp_se.origin.y(),
                  temp_se.volume );
 
@@ -1899,7 +1951,7 @@ void sounds::sound( const sound_event &soundevent )
     //}
     else if( temp_se.volume > mdBspl_to_dBspl( MAXIMUM_VOLUME_ATMOSPHERE ) ) {
         add_msg( m_debug,
-                 _( "Sound with description [ %1s ] at %i:%i attempted to propagate with a volume of %i dB which is louder than possible in atmosphere!" ),
+                 "Sound with description [ %1s ] at %i:%i attempted to propagate with a volume of %i dB which is louder than possible in atmosphere!",
                  temp_se.description, temp_se.origin.x(), temp_se.origin.y(),
                  temp_se.volume );
     }
@@ -2025,13 +2077,13 @@ static int get_signal_for_hordes( const sound_event centr, const short ambient_v
         sig_power = std::max( sig_power, min_sig_cap );
         //Capping extremely high signal to hordes
         sig_power = std::min( sig_power, max_sig_cap );
-        add_msg( m_debug, _( "vol %i  vol_hordes %i sig_power %i " ), centr.volume, vol, sig_power );
+        add_msg( m_debug, "vol %i  vol_hordes %i sig_power %i ", centr.volume, vol, sig_power );
         return sig_power;
     }
 }
 
 // Proccess sounds for monsters.
-void sounds::process_sounds()
+void sounds::process_sounds( const bool &soundperf )
 {
     ZoneScoped;
 
@@ -2044,17 +2096,18 @@ void sounds::process_sounds()
     // bool playerunderground = ( get_player_character().pos().z < 0 );
     // Weather conditions are very important for sound attenuation over distance
     const weather_manager &weather = get_weather();
-    // Weather sound attenuation * 2, which we add to ambient noise. sound_attn ranges from 0-8
-    const short weather_vol = ( weather.weather_id->sound_attn );
+    // sound_attn ranges from 0-8, *3 gives us 0 - 24dB, *6 gives us 0 - 48dB.
+    // Baseline aboveground ambient is 35dB.
+    const short weather_vol = 3 * ( weather.weather_id->sound_attn );
 
-    // Wind can also heavily attenuate sound. Windspeed *should* be in mph.
+    // Wind can also heavily attenuate sound.
     // This is a bad estimate based on the volume of wind found by this study https://pubmed.ncbi.nlm.nih.gov/28742424/
-    // Which places volume due to 10mph winds at ~85 dB, and volume at 60mph at ~120 dB, and
-    // OHSA reccommends motorcyclists riding at speeds above 37mph to wear hearing protection, as they can be exposed to sounds between 75-90 dB.
-    // As a bad but conservative measurment for gameplay purposes, sound due to windspeed is 40 + windspeed dB. Capped at 180, if for whatever reason the game gives out 130mph winds.
+    // Which places volume due to 16 km/h winds at ~85 dB, and volume at 97 km/h at ~120 dB, and
+    // OHSA reccommends motorcyclists riding at speeds above 60 km/h to wear hearing protection, as they can be exposed to sounds between 75-90 dB.
+    // As a bad but conservative measurment for gameplay purposes, see wind_noise_db.
     // This is not very close to realism at low wind speeds, but we are taking this as an ambient volume below which sounds will be difficult to hear.
     // A proper atmospherics dB calc does not offer enough improvement to gameplay to be worth the processing power.
-    const short wind_volume = ( std::min( 150, weather.windspeed ) );
+    const auto wind_volume = static_cast<short>( wind_noise_db( weather.windspeed ) );
 
     // For use with horde signal terrain attenuation.
     const season_type season = season_of_year( calendar::turn );
@@ -2064,7 +2117,7 @@ void sounds::process_sounds()
 
     // Its assumed when indoors that you can atleast somewhat hear the outside weather, even if its quiet.
     // Walls and rooves can effectively amplify the noise of rain and other similar weather.
-    // Weather sound attenuation goes from 0-8, so just take sound attenuation *2 for added volume.
+    // Weather sound attenuation goes from 0-8, so just take sound attenuation *6 for added volume.
     const short INDOOR_AMBIENT = AMBIENT_VOLUME_ABOVEGROUND + dBspl_to_mdBspl( 2 * weather_vol );
     // We also use this as the base ambient to measure horde signals against.
     const short OUTDOOR_AMBIENT = AMBIENT_VOLUME_ABOVEGROUND + dBspl_to_mdBspl(
@@ -2085,11 +2138,12 @@ void sounds::process_sounds()
     };
 
     // Store our ground level ambient in dB for the horde signal check incase there are alot of sounds.
-    const short ground_ambient_vol = mdBspl_to_dBspl( OUTDOOR_AMBIENT );
+    const short ground_ambient_vol_db = mdBspl_to_dBspl( OUTDOOR_AMBIENT );
     for( auto &sound : sound_instance_caches ) {
 
         // Mark all our sound_instance_caches as heard by monsters, easier to do here than reiterate later.
         sound.heard_by_monsters = true;
+
         // Sounds louder than 110dB are potentially valid for horde signal.
         const auto &s_origin = sound.sound.origin;
         // We assume that we dont have a direct line of sight so we actually check for floors and walls.
@@ -2099,7 +2153,7 @@ void sounds::process_sounds()
             const auto abs_omt = project_to<coords::omt>( bub_to_abs( s_origin ) );
             const short default_terrain_absorption = terrain_sound_attenuation( abs_omt, season, true );
 
-            const int sig_power = get_signal_for_hordes( sound.sound, ground_ambient_vol,
+            const int sig_power = get_signal_for_hordes( sound.sound, ground_ambient_vol_db,
                                   default_terrain_absorption,
                                   alt_adjust );
             if( sig_power > 0 ) {
@@ -2160,13 +2214,15 @@ void sounds::process_sounds()
         sound_cache.filtered_sound_lists_made++;
     };
 
+    int num_critters_reacting_to_player_sound = 0;
+
     // Lets run through all the monsters and feed them sound info.
     // Monsters just go to the loudest thing they hear, so we run through that here.
     // Monsters ignore movement sounds from their own faction, a bit omiscient but it simplifies things.
     for( monster &critter : g->all_monsters() ) {
 
-        // Monster is deaf, skip. We also skip hallucinations.
-        if( !critter.can_hear() || critter.is_hallucination() ) {
+        // Monster is deaf, skip. We also skip hallucinations and monsters not loaded in.
+        if( !critter.can_hear() || critter.is_hallucination() || !map.inbounds( critter.bub_pos() ) ) {
             continue;
         }
         sound_filter_key filter_key;
@@ -2195,7 +2251,7 @@ void sounds::process_sounds()
         // We should have a fancy new filtered list by now. If we still dont, skip this monster because something funky happened.
         if( !filtered_sounds.contains( filter_key ) ) {
             add_msg( m_debug,
-                     _( "Monster %1s at %i:%i:%i attempted to make a filtered sound list but could not find it after generation!" ),
+                     "Monster %1s at %i:%i:%i attempted to make a filtered sound list but could not find it after generation!",
                      critter.disp_name(), critterloc.x(), critterloc.y(), critterloc.z() );
             continue;
         }
@@ -2211,7 +2267,7 @@ void sounds::process_sounds()
         // We only need to store the sound_instance_caches iterator value of our loudest sound.
         // We set this initially to -1 so we know if we did not hear anything.
         short loudest_sound_iter = -1;
-        short loudest_vol = 0;
+
         const bool goodhearing = critter.has_flag( MF_GOODHEARING );
 
 
@@ -2219,10 +2275,12 @@ void sounds::process_sounds()
         const short critter_ambient_vol = ( ambient( critterloc.z(), !map.is_outside( critterloc ) ) );
 
         // Working in mdB when dealing with tile volumes.
-        // Make sure our volume threshold is not nonsensically low. Underground monsters are especially prone to getting too or below the volume threshold.
+        // Make sure our volume threshold is not nonsensically low. Underground monsters are especially prone to hearing below the volume threshold.
+        // Normal monsters hear 8dB below ambient ( perceived as half as loud. )
+        // Goodhearing monsters can distinguish 16dB below ambient ( perceived as 1/4 as loud )
         // This results in them technically hearing all sounds on the map, which is not ideal. Volume threshold is set to be atleast 10dB for sanity and performance reasons.
         const short critter_vol_threshold = std::max( ( critter_ambient_vol -
-                                            ( goodhearing ? 2000 : 1000 ) ), 1000 );
+                                            ( goodhearing ? 1600 : 800 ) ), 1000 );
 
         const auto &level_cache = map.get_cache_ref( critterloc.z() );
         const short critter_t_absorb = level_cache.absorption_cache[level_cache.idx( critterloc.x(),
@@ -2230,12 +2288,16 @@ void sounds::process_sounds()
         const bool critter_indoors = !level_cache.outside_cache[level_cache.idx( critterloc.x(),
                                                       critterloc.y() )];
 
+        // Set this equal to our volume threshold as an additional safety catch.
+        short loudest_vol = critter_vol_threshold;
+
         for( auto &iter : s_list ) {
             const auto &sound = sound_instance_caches[iter];
             const auto &s_category = sound.sound.category;
             // Do a quick check to see if we even have a hope of hearing the sound.
-            if( critter_vol_threshold >= SOUND_MINIMUM_VOLUME_FOR_PROPAGATION && !goodhearing &&
-                rl_dist( critterloc, sound.origin ) > sound.approximate_minvol_distance ) {
+            if( ( critter_vol_threshold > dBspl_to_mdBspl( sound.sound.volume ) )
+                || ( critter_vol_threshold >= SOUND_MINIMUM_VOLUME_FOR_PROPAGATION && !goodhearing
+                     && rl_dist( critterloc, sound.origin ) > sound.approximate_minvol_distance ) ) {
                 continue;
             }
             // Alot of our simpler sorting should already be done by this point.
@@ -2322,8 +2384,19 @@ void sounds::process_sounds()
         if( loudest_sound_iter < 0 ) {
             continue;
         }
+        // Tick up our reacting to player diagnostic.
+        if( sound_instance_caches[loudest_sound_iter].sound.from_player ) {
+            num_critters_reacting_to_player_sound++;
+        }
         critter.hear_sound( sound_instance_caches[loudest_sound_iter].sound, loudest_vol,
                             critter_ambient_vol, false, fears_sounds );
+    }
+    if( !soundperf ) {
+        // We have now processed all monsters!
+        // Diagnostic message to check how many monsters are reacting to a sound made by the player
+        // this turn.
+        add_msg( m_debug, "%i monsters reacting to player made sound this turn.",
+                 num_critters_reacting_to_player_sound );
     }
 }
 
@@ -2400,17 +2473,17 @@ void sounds::process_sounds_npc()
     // We just check based pm
     // bool playerunderground = ( get_player_character().pos().z < 0 );
     // Weather conditions are very important for sound attenuation over distance
-    // Weather sound attenuation * 2, which we add to ambient noise. sound_attn ranges from 0-8
-    const short weather_vol = ( weather.weather_id->sound_attn );
+    // Weather sound attenuation * 3, which we add to ambient noise. sound_attn ranges from 0-8
+    const short weather_vol = 3 * ( weather.weather_id->sound_attn );
 
-    // Wind can also heavily attenuate sound. Windspeed *should* be in mph.
+    // Wind can also heavily attenuate sound.
     // This is a bad estimate based on the volume of wind found by this study https://pubmed.ncbi.nlm.nih.gov/28742424/
-    // Which places volume due to 10mph winds at ~85 dB, and volume at 60mph at ~120 dB, and
-    // OHSA reccommends motorcyclists riding at speeds above 37mph to wear hearing protection, as they can be exposed to sounds between 75-90 dB.
-    // As a bad but conservative measurment for gameplay purposes, sound due to windspeed is 40 + windspeed dB. Capped at 180, if for whatever reason the game gives out 130mph winds.
+    // Which places volume due to 16 km/h winds at ~85 dB, and volume at 97 km/h at ~120 dB, and
+    // OHSA reccommends motorcyclists riding at speeds above 60 km/h to wear hearing protection, as they can be exposed to sounds between 75-90 dB.
+    // As a bad but conservative measurment for gameplay purposes, see wind_noise_db.
     // This is not very close to realism at low wind speeds, but we are taking this as an ambient volume below which sounds will be difficult to hear.
     // A proper atmospherics dB calc does not offer enough improvement to gameplay to be worth the processing power.
-    const short wind_volume = ( std::min( 150, weather.windspeed ) );
+    const auto wind_volume = static_cast<short>( wind_noise_db( weather.windspeed ) );
 
     // Its assumed when indoors that you can atleast somewhat hear the outside weather, even if its quiet.
     // Walls and rooves can effectively amplify the noise of rain and other similar weather.
@@ -2441,7 +2514,7 @@ void sounds::process_sounds_npc()
             bool is_deaf = who.is_deaf();
             const auto &loc = who.bub_pos();
             const auto &level_cache = map.get_cache_ref( loc.z() );
-            const float volume_multiplier = who.hearing_ability();
+            const auto &volume_multiplier = who.hearing_ability();
             // Deafening is based on the loudest volume at that tile.
             // A deaf npc might not "hear" the deafening sound but still suffer additional hearing loss.
             // The average pain threshold is generally taken as 120dB.
@@ -2454,16 +2527,16 @@ void sounds::process_sounds_npc()
                                               std::floor( 12000 - ( 200 * ( volume_multiplier - 1 ) ) ) ) ;
             const short deafening_garuntee = std::max( 0.0f,
                                              std::floor( 14000 - ( 200 * ( volume_multiplier - 1 ) ) ) ) ;
-            // How far below ambient can this character hear? Default of 20dB, caps out at 30dB below ambient for sanity.
+            // How far below ambient can this character hear? Default of 16dB, caps out at 30dB below ambient for sanity.
             // The player character gets a better calc, but these are NPCs and we dont love them enough.
             const short below_ambient = std::min( 3000.0f,
-                                                  ( std::floor( 1500 + 500 * volume_multiplier ) ) );
+                                                  ( std::floor( 800 + 800 * volume_multiplier ) ) );
 
-            const auto charx = loc.x();
-            const auto chary = loc.y();
+            const auto &charx = loc.x();
+            const auto &chary = loc.y();
             const auto npc_indoors = !level_cache.outside_cache[level_cache.idx( charx, chary )];
             const auto ambient_vol = ambient( loc.z(), npc_indoors );
-            // Passive sound dampening reduces all heard volume by a set amount, but protects against hearing loss by 2x this amount.
+            // Passive sound dampening reduces all heard volume by a set amount.
             const short passive_sound_dampening = dBspl_to_mdBspl( who.get_char_hearing_protection() );
             // Active dampening does not reduce heard volume and directly protects against hearing loss.
             const short active_sound_dampening = dBspl_to_mdBspl( who.get_char_hearing_protection( true ) );
@@ -2489,13 +2562,13 @@ void sounds::process_sounds_npc()
                 // Do an early filter for sounds that would always be indaudible.
                 // Check to see if the NPC is deaf here as well, as we may deafen them part way through the process.
                 const auto tile_vol = svol_at( element, who.bub_pos(), average_t_absorp,
-                                               npc_indoors, who.sees( element.origin ) );
+                                               npc_indoors, who.sees( element.origin, element.from_player ) );
 
                 if( tile_vol <= min_vol ) {
                     continue;
                 }
 
-                if( tile_vol  > min_vol && !who.is_deaf() ) {
+                if( tile_vol > min_vol && !is_deaf ) {
 
                     // We only want to feed NPC AI sounds they should react to.
                     // This is more than a bit hackey and gives the NPCs a bit of omniscience,
@@ -2510,9 +2583,9 @@ void sounds::process_sounds_npc()
                 // hear the deafening sound but still suffer additional hearing loss.
                 // Threshold for instant hearing loss is 14000mdB
                 // Volume for garunteed deafening is 17000mdB
-                if( tile_vol - ( ( passive_sound_dampening * 2 ) + active_sound_dampening )  >=
+                if( tile_vol - ( ( passive_sound_dampening ) + active_sound_dampening )  >=
                     deafening_threshold ) {
-                    const bool is_sound_deafening = ( tile_vol - ( ( passive_sound_dampening * 2 ) +
+                    const bool is_sound_deafening = ( tile_vol - ( ( passive_sound_dampening ) +
                                                       active_sound_dampening ) )
                                                     >= rng( deafening_threshold, deafening_garuntee );
 
@@ -2520,7 +2593,7 @@ void sounds::process_sounds_npc()
                     if( is_deaf ) {
                         if( is_sound_deafening && !who.is_immune_effect( effect_deaf ) ) {
                             who.add_effect( effect_deaf, std::min( 4_minutes,
-                                                                   time_duration::from_turns( mdBspl_to_dBspl( tile_vol - ( ( passive_sound_dampening * 2 ) +
+                                                                   time_duration::from_turns( mdBspl_to_dBspl( tile_vol - ( ( passive_sound_dampening ) +
                                                                            active_sound_dampening ) ) - 130 ) ) );
                             if( !who.has_trait( trait_id( "NOPAIN" ) ) ) {
                                 if( who.get_pain() < 10 ) {
@@ -2533,7 +2606,7 @@ void sounds::process_sounds_npc()
 
                     if( is_sound_deafening && !who.is_immune_effect( effect_deaf ) ) {
                         const time_duration deafness_duration = time_duration::from_turns( mdBspl_to_dBspl(
-                                tile_vol - ( ( passive_sound_dampening * 2 ) + active_sound_dampening ) ) - 130 );
+                                tile_vol - ( ( passive_sound_dampening ) + active_sound_dampening ) ) - 130 );
                         who.add_effect( effect_deaf, deafness_duration );
                         if( who.is_deaf() && !is_deaf ) {
                             is_deaf = true;
@@ -2561,25 +2634,27 @@ void sounds::process_sound_markers( Character *who )
     const auto &level_cache = map.get_cache_ref( loc.z() );
     auto &sound_vector = map.m_sound_cache.sound_instances;
     // We want constant ints for our x/y, makes the compiler happier when getting cache[x][y].
-    // How far below ambient can this character hear? Default of 20dB, uncapped unlike NPCs.
+    // How far below ambient can this character hear? Default of 16dB, uncapped unlike NPCs.
     const short below_ambient = std::min( 19100,
-                                          static_cast<int>( std::floor( 1500 + 500 * volume_multiplier ) ) );
+                                          static_cast<int>( std::floor( 800 + ( 800 * volume_multiplier ) ) ) );
     // is the npc underground?
     const bool pcunderground = loc.z() < 0;
-    const bool pcoutdoors = map.is_outside( loc.xy() );
+    const bool pcoutdoors = map.is_outside( loc );
     const weather_manager &weather = get_weather();
     const short player_t_absorp = level_cache.absorption_cache[level_cache.idx( loc.x(), loc.y() )];
     const bool  player_indoors = !level_cache.outside_cache[level_cache.idx( loc.x(), loc.y() )];
 
     // Ambient underground is 20dB, ambient in a above ground building is 40. The assumption is that there are zombies making noise, and its not perfectly dead quiet.
     // Weather sound attenuation ranges from 0 - 8. We add this to existing ambient if applicable to approximate the sound of rain, snow, etc.
+    // *3 for outdoor ( we are also adding wind volume ), *6 for indoors ( rain on a roof, etc). 0-24dB for outdoor, 0-48dB for indoor.
     const short weather_vol = dBspl_to_mdBspl( ( pcunderground &&
-                              !pcoutdoors ) ? 0 : ( !pcunderground &&
-                                      !pcoutdoors ) ? 2 * ( weather.weather_id->sound_attn ) : weather.weather_id->sound_attn );
+                              !pcoutdoors ) ? 0 : ( !pcunderground && !pcoutdoors )
+                              ? ( 6 * ( weather.weather_id->sound_attn ) )
+                              : ( 3 * ( weather.weather_id->sound_attn ) ) );
 
-    // Wind volume should be somewhere VAUGELY around 40dB+mph in reality, however Cata frequently simulates absolutely batshit insane steady windspeeds.
+    // Wind volume should be somewhere VAUGELY around 40dB + 2.24dB per m/s in reality, however Cata frequently simulates absolutely batshit insane steady windspeeds.
     const short wind_volume = dBspl_to_mdBspl( ( pcunderground ||
-                              !pcoutdoors ) ? 0 : weather.windspeed );
+                              !pcoutdoors ) ? 0 : wind_noise_db( weather.windspeed ) );
 
     const short ambient_vol = wind_volume + weather_vol + ( (
                                   pcunderground ) ? AMBIENT_VOLUME_UNDERGROUND : AMBIENT_VOLUME_ABOVEGROUND );
@@ -2636,10 +2711,10 @@ void sounds::process_sound_markers( Character *who )
         }
         // And set the sound as having been heard by the player, before we potentially skip it for volume reasons.
         element.heard_by_player = true;
-        if( element.sound.volume >= mdBspl_to_dBspl( MAXIMUM_VOLUME_ATMOSPHERE ) ) {
+        if( element.sound.volume > mdBspl_to_dBspl( MAXIMUM_VOLUME_ATMOSPHERE ) ) {
             // Dont count impossibly loud sounds.
             add_msg( m_debug,
-                     _( "Player given sound louder than possible in Atmosphere! Sound with description [ %1s ] from %i:%i:%i with an origin volume of %i dB is louder than possible." ),
+                     "Player given sound louder than possible in Atmosphere! Sound with description [ %1s ] from %i:%i:%i with an origin volume of %i dB is louder than possible.",
                      element.sound.description, element.sound.origin.x(), element.sound.origin.y(),
                      element.sound.origin.z(),
                      element.sound.volume );
@@ -2664,7 +2739,7 @@ void sounds::process_sound_markers( Character *who )
         }
         loudest_vol = std::max( loudest_vol, tile_vol );
 
-        if( tile_vol >= MAXIMUM_VOLUME_ATMOSPHERE || tile_vol > dBspl_to_mdBspl( element.sound.volume ) ) {
+        if( tile_vol > MAXIMUM_VOLUME_ATMOSPHERE || tile_vol > dBspl_to_mdBspl( element.sound.volume ) ) {
             // Dont count impossibly loud sounds.
             debugmsg( "Player given impossibly loud sound! Sound with description [ %1s ] from %i:%i:%i with an origin volume of %i dB, tile volume of %i mdB, distance %i at %i:%i:%i is louder than possible.",
                       element.sound.description, element.sound.origin.x(), element.sound.origin.y(),
@@ -2678,9 +2753,8 @@ void sounds::process_sound_markers( Character *who )
             // Deafening is based on the felt volume, as a player may be too deaf to
             // hear the deafening sound but still suffer additional hearing loss.
             // Is the loudest tile volume louder than the deafening threshold?
-            // Passive sound dampening counts 2x for protecting against hearing loss compared to is normal volume adjustment to approximate hearing protection working more effectively against harmful high frequency sounds.
             const short deafening_vol = std::max( 0,
-                                                  tile_vol - ( active_sound_dampening + passive_sound_dampening + passive_sound_dampening ) );
+                                                  tile_vol - ( active_sound_dampening + passive_sound_dampening ) );
             const bool is_sound_deafening =  deafening_vol >= rng( deafening_threshold, deafening_garuntee );
             if( is_sound_deafening ) {
 
@@ -2719,17 +2793,19 @@ void sounds::process_sound_markers( Character *who )
             const int db_vol = mdBspl_to_dBspl( tile_vol - passive_sound_dampening );
             // See if we need to wake someone up
             // Remember we are working with dB spl volumes instead of tile volumes and dB spl is a logarithmic unit. 60dB is normal conversation, 80-100 is a car horn, ~160 is a gunshot, 180+ can kill a human.
-            // We want somewhat less swingy results, so use d10s
-            // Noise past 60dB should automatically wake up not heavy sleepers.
-            // Noise past 100dB should automatically wake up heavy sleepers.
-            // Noise past 120dB will cause pain and should automatically wake up heavy sleeper 2.
+            // Noise past ambient + 10 dB should automatically wake up normal sleepers.
+            // Noise past ambient + 40 dB should automatically wake up heavy sleepers.
+            // Noise past ambient + 60 dB will cause pain and should automatically wake up heavy sleeper 2.
             if( who->has_effect( effect_sleep ) ) {
-                if( ( ( !( who->has_trait( trait_HEAVYSLEEPER ) ||
-                           who->has_trait( trait_HEAVYSLEEPER2 ) ) && dice( 6, 10 ) <= db_vol ) ||
-                      ( who->has_trait( trait_HEAVYSLEEPER ) && dice( 10, 10 ) <= db_vol ) ||
-                      ( who->has_trait( trait_HEAVYSLEEPER2 ) && dice( 12, 10 ) <= db_vol ) ) &&
-                    !who->has_effect( effect_narcosis ) ) {
-                    //Not kidding about sleep-through-firefight
+                // ambient_vol is in mdB, but db_vol and wake_up_vol are in dB.
+                const int ambient_db = mdBspl_to_dBspl( ambient_vol );
+                int wake_up_vol = 10 + ambient_db;
+                wake_up_vol += who->bonus_from_enchantments( wake_up_vol, ench_val_SLEEP_DB_RESIST );
+
+                // For players sake anything below ambient should never wake them up
+                int minval = ambient_db > wake_up_vol ? wake_up_vol / 2 : ambient_db;
+                int maxval = wake_up_vol;
+                if( rng( minval, maxval ) <= db_vol && !who->has_effect( effect_narcosis ) ) {
                     who->wake_up();
                     who->add_msg_if_player( m_warning, _( "Something is making noise." ) );
                 } else {
@@ -2740,14 +2816,19 @@ void sounds::process_sound_markers( Character *who )
                                              element.sound.description;
 
             // don't print our own noise or things without descriptions
-            if( ( element.sound.from_monster || element.sound.from_player || element.sound.from_npc ) &&
-                ( element.sound.origin != who->bub_pos() ) &&
-                !get_map().pl_sees( element.sound.origin, distance_to_sound ) ) {
-                if( !who->activity->is_distraction_ignored( distraction_type::noise ) &&
-                    !get_safemode().is_sound_safe( element.sound.description, distance_to_sound ) ) {
-                    const std::string final_description = ensure_punctuation( description, '!' );
-                    const std::string query = string_format( _( "Heard %s!" ), final_description );
-                    g->cancel_activity_or_ignore_query( distraction_type::noise, query );
+            if( !element.sound.from_player ) {
+                if( ( element.sound.from_monster || element.sound.from_npc ) &&
+                    ( element.sound.origin != who->bub_pos() ) &&
+                    !get_map().pl_sees( element.sound.origin, distance_to_sound ) ) {
+                    if( !who->activity->is_distraction_ignored( distraction_type::noise ) &&
+                        !get_safemode().is_sound_safe( element.sound.description, distance_to_sound ) ) {
+                        // ~ If the sound ends the message, the game supplies missing punctuation.
+                        auto query = string_format( _( "Heard %s" ), description );
+                        if( query.ends_with( description ) ) {
+                            query = ensure_punctuation( query, '!' );
+                        }
+                        g->cancel_activity_or_ignore_query( distraction_type::noise, query );
+                    }
                 }
             }
 
@@ -2758,21 +2839,26 @@ void sounds::process_sound_markers( Character *who )
                     severity = m_warning;
                 }
 
-                std::string final_description = ensure_punctuation( description, '.' );
+                auto message = std::string{};
 
                 // if we can see it, don't print a direction
                 if( element.sound.origin == who->bub_pos() ) {
-                    add_msg( severity, _( "From your position you hear %1$s" ), final_description );
+                    message = string_format( _( "From your position you hear %1$s" ), description );
                 } else if( who->sees( element.sound.origin ) ) {
-                    add_msg( severity, _( "You hear %1$s" ), final_description );
+                    message = string_format( _( "You hear %1$s" ), description );
                 } else {
-                    std::string direction = direction_name( direction_from( who->bub_pos(), element.sound.origin ) );
-                    add_msg( severity, _( "From the %1$s you hear %2$s" ), direction, final_description );
+                    const auto direction = direction_name( direction_from( who->bub_pos(), element.sound.origin ) );
+                    message = string_format( _( "From the %1$s you hear %2$s" ), direction, description );
                 }
+                // Translations may place a particle or verb after the sound.
+                if( message.ends_with( description ) ) {
+                    message = ensure_punctuation( message, '.' );
+                }
+                add_msg( severity, message );
             }
 
             if( !who->has_effect( effect_sleep ) && who->has_effect( effect_alarm_clock ) &&
-                !who->has_bionic( bionic_id( "bio_infolink" ) ) ) {
+                !who->has_enchantment_flag( enchantment_flag_id( "INTERNAL_ALARMCLOCK" ) ) ) {
                 // if we don't have effect_sleep but we're in_sleep_state, either
                 // we were trying to fall asleep for so long our alarm is now going
                 // off or something disturbed us while trying to sleep
@@ -2796,7 +2882,7 @@ void sounds::process_sound_markers( Character *who )
             const std::string &sfx_variant = element.sound.variant;
             if( !sfx_id.empty() ) {
                 sfx::play_variant_sound( sfx_id, sfx_variant, sfx::get_heard_volume( element.sound.origin,
-                                         element.sound.volume ) );
+                                         element.sound.volume ), !NO_STACK_SOUND_TYPES.contains( element.sound.category ) );
             }
 
             // Place footstep markers.
@@ -2841,16 +2927,16 @@ void sounds::process_sound_markers( Character *who )
     // We can make a copy of the much smaller sound event rather than the whole sound instance, and just record bits of relevant info.
     // We want these so we can figure out if anything is wrong with hearing sounds / terrain interaction.
     add_msg( m_debug,
-             _( "Avatar sound processing diagnostic: Checked:%i, Within minvol distance:%i, Within flood envelope:%i, Ambient Vol:%i mdB, Vol Threshold:%i mdB" ),
+             "Avatar Sound Diagnostic: Checked:%i, In Minvol Dist:%i, In Envelope:%i, Ambient Vol and Threshold Vol: %i,%i mdB",
              num_sounds_checked, num_sounds_in_minvol_dist, num_sound_in_envelope, ambient_vol, vol_threshold );
     if( loudest_vol > 0 ) {
         add_msg( m_debug,
-                 _( "Loudest Sound: Description:[%1s], Origin vol:%i dB at [%i:%i:%i], Minvol distance:%i, Floodfill radius:%i" ),
+                 "Loudest Sound: Description:[%1s], Origin vol:%i dB at [%i:%i:%i], Minvol Dist:%i, Flood Radius:%i",
                  loudest_sound_dummy.description, loudest_sound_dummy.volume, loudest_sound_dummy.origin.x(),
                  loudest_sound_dummy.origin.y(), loudest_sound_dummy.origin.z(), loudest_sound_minvol_radius,
                  loudest_sound_flood_radius );
         add_msg( m_debug,
-                 _( "Heard vol:%i mdB at [%i:%i:%i], Distance:%i, SDI from sound to Avatar:%i, with envelope escape vol in that SDI:%i mdB" ),
+                 "Loudest vol:%i mdB at [%i:%i:%i], Distance:%i, Envelope escape SDI and Vol: %i,%i mdB",
                  loudest_vol, loc.x(), loc.y(), loc.z(), rl_dist( loc, loudest_sound_dummy.origin ),
                  loudest_sound_escape_dir, loudest_sound_escape_vol );
     }
@@ -2910,24 +2996,29 @@ void sounds::clear_floodfill_que( const bool &soundperf )
 {
     auto &map = get_map();
 
+    const int totalsoundfloodattempts = map.m_sound_cache.attempted_monster_sounds +
+                                        map.m_sound_cache.attempted_NPC_sounds + map.m_sound_cache.attempted_movement_sounds +
+                                        map.m_sound_cache.attempted_potential_deafening_sounds +
+                                        map.m_sound_cache.attempted_non_batch_floodfills;
+
     if( !soundperf ) {
         add_msg( m_debug,
-                 _( "Attempted to floodfill %i total sounds. Flooding attempted on %i deafening, %i movement, %i from NPCs, %i from monsters, %i non-batch floods." ),
+                 "Attempted to floodfill %i total sounds. Attempted %i deafening, %i movement, %i from NPCs, %i from monsters, %i non-batch floods.",
                  map.m_sound_cache.sounds_this_turn, map.m_sound_cache.attempted_potential_deafening_sounds,
                  map.m_sound_cache.attempted_movement_sounds, map.m_sound_cache.attempted_NPC_sounds,
                  map.m_sound_cache.attempted_monster_sounds, map.m_sound_cache.attempted_non_batch_floodfills );
         add_msg( m_debug,
-                 _( "Batch flooded %i sounds from monsters and %i sounds from NPCs. %i sounds invalidated during batch flooding." ),
+                 "Batch flooded %i sounds from monsters and %i sounds from NPCs. %i sounds invalidated during batch flooding.",
                  map.m_sound_cache.batch_flooded_monster_sounds, map.m_sound_cache.batch_flooded_NPC_sounds,
                  map.m_sound_cache.invalidated_batch_sounds );
         add_msg( m_debug,
-                 _( "Caught %i sounds still in floodfill que. Cleared %i sound filter lists out of %i sound filter lists made." ),
+                 "Caught %i sounds still in floodfill que. Cleared %i sound filter lists out of %i sound filter lists made.",
                  sound_batch_floodfill_que.size(),
                  map.m_sound_cache.filtered_sound_lists_cleared, map.m_sound_cache.filtered_sound_lists_made );
         add_msg( m_debug,
-                 _( "Culled %i sounds this turn. Sounds vector size %i end of turn. Prior turn sound vector size %i" ),
-                 map.m_sound_cache.sounds_culled_this_turn, sound_batch_floodfill_que.size(),
-                 map.m_sound_cache.filtered_sound_lists_cleared, map.m_sound_cache.filtered_sound_lists_made );
+                 "Culled %i sounds this turn. Sounds vector size %i end of turn. Prior turn sound vector size %i",
+                 map.m_sound_cache.sounds_culled_this_turn, map.m_sound_cache.sound_instances.size(),
+                 map.m_sound_cache.prior_turn_sound_vector_size );
     }
     map.m_sound_cache.prior_turn_sound_vector_size = ( soundperf ) ? 0 :
             map.m_sound_cache.sound_instances.size();
@@ -2942,6 +3033,7 @@ void sounds::clear_floodfill_que( const bool &soundperf )
     map.m_sound_cache.invalidated_batch_sounds = 0;
     map.m_sound_cache.filtered_sound_lists_made = 0;
     map.m_sound_cache.filtered_sound_lists_cleared = 0;
+    map.m_sound_cache.sounds_culled_this_turn = 0;
     // Also kill our filtered sound lists, just in case.
     map.m_sound_cache.sound_list_filtered.clear();
     sound_batch_floodfill_que.clear();
@@ -2962,7 +3054,9 @@ std::vector<tripoint_bub_ms> sounds::get_footstep_markers()
     std::vector<tripoint_bub_ms> footsteps;
     footsteps.reserve( sound_markers.size() );
     for( const auto &mark : sound_markers ) {
-        footsteps.push_back( mark.first );
+        if( !g->u.sees( mark.first ) ) {
+            footsteps.push_back( mark.first );
+        }
     }
     return footsteps;
 }
@@ -3364,46 +3458,23 @@ void sfx::generate_gun_sound( const tripoint_bub_ms &source, const item &firing,
         const auto mods = firing.gunmods();
         if( std::ranges::any_of( mods,
         []( const item * e ) {
-        return e->type->gunmod->loudness < 0;
+        return e->type->gunmod->loudness < -20;
     } ) ) {
             weapon_id = itype_weapon_fire_suppressed;
         }
 
     } else {
         angle = get_heard_angle( source );
-        if( heard_volume >= 60 ) {
+        if( heard_volume >= 100 ) {
             selected_sound = "fire_gun";
         } else {
             selected_sound = "fire_gun_distant";
         }
     }
 
-    play_variant_sound( selected_sound, weapon_id.str(), heard_volume, angle, 0.8, 1.2 );
+    play_variant_sound( selected_sound, weapon_id.str(), heard_volume, angle, 0.8, 1.2, true );
     start_sfx_timestamp = std::chrono::high_resolution_clock::now();
 }
-
-namespace sfx
-{
-struct sound_thread {
-    sound_thread( const tripoint_bub_ms &source, const tripoint_bub_ms &target, bool hit, bool targ_mon,
-                  const std::string &material );
-
-    bool hit;
-    bool targ_mon;
-    std::string material;
-
-    skill_id weapon_skill;
-    int weapon_volume;
-    // volume and angle for calls to play_variant_sound
-    units::angle ang_src;
-    int vol_src;
-    int vol_targ;
-    units::angle ang_targ;
-
-    // Operator overload required for thread API.
-    void operator()() const;
-};
-} // namespace sfx
 
 void sfx::generate_melee_sound( const tripoint_bub_ms &source, const tripoint_bub_ms &target,
                                 bool hit,
@@ -3413,36 +3484,16 @@ void sfx::generate_melee_sound( const tripoint_bub_ms &source, const tripoint_bu
     if( test_mode ) {
         return;
     }
-    // If creating a new thread for each invocation is to much, we have to consider a thread
-    // pool or maybe a single thread that works continuously, but that requires a queue or similar
-    // to coordinate its work.
-    try {
-        std::thread the_thread( sound_thread( source, target, hit, targ_mon, material ) );
-        try {
-            if( the_thread.joinable() ) {
-                the_thread.detach();
-            }
-        } catch( std::system_error &err ) {
-            dbg( DL::Error ) << "Failed to detach melee sound thread: std::system_error: " << err.what();
-        }
-    } catch( std::system_error &err ) {
-        // not a big deal, just skip playing the sound.
-        dbg( DL::Error ) << "Failed to create melee sound thread: std::system_error: " << err.what();
-    }
-}
-
-sfx::sound_thread::sound_thread( const tripoint_bub_ms &source, const tripoint_bub_ms &target,
-                                 const bool hit,
-                                 const bool targ_mon, const std::string &material )
-    : hit( hit )
-    , targ_mon( targ_mon )
-    , material( material )
-{
-    // This is function is run in the main thread.
-    // Take melee strikes at 80dB
     const player *p = g->critter_at<npc>( source );
     const int heard_volume = get_heard_volume( source, 80 );
 
+    skill_id weapon_skill;
+    int weapon_volume;
+    // volume and angle for calls to play_variant_sound
+    units::angle ang_src;
+    int vol_src;
+    int vol_targ;
+    units::angle ang_targ;
     if( !p ) {
         p = &g->u;
         // sound comes from the same place as the player is, calculation of angle wouldn't work
@@ -3457,15 +3508,7 @@ sfx::sound_thread::sound_thread( const tripoint_bub_ms &source, const tripoint_b
     ang_targ = get_heard_angle( target );
     weapon_skill = p->primary_weapon().melee_skill();
     weapon_volume = p->primary_weapon().volume() / units::legacy_volume_factor;
-}
 
-// Operator overload required for thread API.
-void sfx::sound_thread::operator()() const
-{
-    // This is function is run in a separate thread. One must be careful and not access game data
-    // that might change (e.g. g->u.weapon, the character could switch weapons while this thread
-    // runs).
-    std::this_thread::sleep_for( std::chrono::milliseconds( rng( 1, 2 ) ) );
     std::string variant_used;
 
     static const skill_id skill_bashing( "bashing" );
@@ -3493,17 +3536,11 @@ void sfx::sound_thread::operator()() const
     if( hit ) {
         if( targ_mon ) {
             if( material == "steel" ) {
-                std::this_thread::sleep_for( std::chrono::milliseconds( rng( weapon_volume * 12,
-                                             weapon_volume * 16 ) ) );
                 play_variant_sound( "melee_hit_metal", variant_used, vol_targ, ang_targ, 0.8, 1.2 );
             } else {
-                std::this_thread::sleep_for( std::chrono::milliseconds( rng( weapon_volume * 12,
-                                             weapon_volume * 16 ) ) );
                 play_variant_sound( "melee_hit_flesh", variant_used, vol_targ, ang_targ, 0.8, 1.2 );
             }
         } else {
-            std::this_thread::sleep_for( std::chrono::milliseconds( rng( weapon_volume * 9,
-                                         weapon_volume * 12 ) ) );
             play_variant_sound( "melee_hit_flesh", variant_used, vol_targ, ang_targ, 0.8, 1.2 );
         }
     }
@@ -3929,13 +3966,13 @@ void sfx::load_sound_effects( const JsonObject & ) { }
 void sfx::load_sound_effect_preload( const JsonObject & ) { }
 void sfx::load_playlist( const JsonObject & ) { }
 void sfx::play_variant_sound( const std::string &, const std::string &, int, units::angle, double,
-                              double ) { }
-void sfx::play_variant_sound( const std::string &, const std::string &, int ) { }
+                              double, const bool ) { }
+void sfx::play_variant_sound( const std::string &, const std::string &, int, bool ) { }
 void sfx::play_ambient_variant_sound( const std::string &, const std::string &, int, channel, int,
                                       double, int ) { }
 void sfx::play_activity_sound( const std::string &, const std::string &, int ) { }
 void sfx::end_activity_sounds() { }
-void sfx::generate_gun_sound( const tripoint_bub_ms &, const item &, const short &origin_vol ) { }
+void sfx::generate_gun_sound( const tripoint_bub_ms &, const item &, const short &/*origin_vol*/ ) { }
 void sfx::generate_melee_sound( const tripoint_bub_ms &, const tripoint_bub_ms &, bool, bool,
                                 const std::string & ) { }
 void sfx::do_hearing_loss( int ) { }

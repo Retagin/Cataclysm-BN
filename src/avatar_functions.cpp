@@ -4,15 +4,16 @@
 #include "avatar.h"
 #include "character_functions.h"
 #include "consumption.h"
-#include "fault.h"
-#include "field_type.h"
+#include "item/fault.h"
 #include "flag.h"
 #include "game.h"
 #include "game_inventory.h"
 #include "handle_liquid.h"
 #include "itype.h"
-#include "map.h"
-#include "mapdata.h"
+#include "locations.h"
+#include "map/field_type.h"
+#include "map/map.h"
+#include "map/mapdata.h"
 #include "messages.h"
 #include "npc.h"
 #include "options.h"
@@ -20,14 +21,14 @@
 #include "player_activity.h"
 #include "skill.h"
 #include "trap.h"
-#include "veh_type.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
-#include "locations.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
 
 static const trait_id trait_CHLOROMORPH( "CHLOROMORPH" );
 static const trait_id trait_DEBUG_HS( "DEBUG_HS" );
+static const trait_id trait_DEBUG_HT( "DEBUG_HT" );
 static const trait_id trait_M_SKIN3( "M_SKIN3" );
 static const trait_id trait_SHELL2( "SHELL2" );
 static const trait_id trait_THRESH_SPIDER( "THRESH_SPIDER" );
@@ -266,9 +267,8 @@ void mend_item( avatar &you, item &obj, bool interactive )
             auto comps = reqs.get_folded_components_list( fold_width, col, inv, is_crafting_component );
 
             std::string descr;
-            if( method.turns_into ) {
-                descr += string_format( _( "Turns into: <color_cyan>%s</color>\n" ),
-                                        method.turns_into->obj().name() );
+            if( const auto left = method.fault_left_on( obj ) ) {
+                descr += string_format( _( "Turns into: <color_cyan>%s</color>\n" ), left->obj().name() );
             }
             if( method.also_mends ) {
                 descr += string_format( _( "Also mends: <color_cyan>%s</color>\n" ),
@@ -319,9 +319,7 @@ void mend_item( avatar &you, item &obj, bool interactive )
     if( sel >= 0 ) {
         const mending_option &opt = mending_options[sel];
         if( !opt.doable ) {
-            if( interactive ) {
-                add_msg( m_info, _( "You are currently unable to mend the %s this way." ), obj.tname() );
-            }
+            add_msg( m_info, _( "You are currently unable to mend the %s this way." ), obj.tname() );
             return;
         }
 
@@ -451,7 +449,7 @@ void gunmod_add( avatar &you, item &gun, item &mod )
         actions[ prompt.ret ]();
     } while( requery );
 
-    const int moves = !you.has_trait( trait_DEBUG_HS ) ? mod.type->gunmod->install_time : 0;
+    const int moves = !you.has_trait( trait_DEBUG_HT ) ? mod.type->gunmod->install_time : 0;
 
     you.assign_activity( activity_id( "ACT_GUNMOD_ADD" ), moves, -1, 0, tool );
     you.activity->targets.emplace_back( &gun );
@@ -584,24 +582,17 @@ void use_item( avatar &you, item &used )
 
     you.last_item = used.typeId();
 
-    if( used.is_tool() ) {
-        if( !used.type->has_use() ) {
-            add_msg( _( "You can't do anything interesting with your %s." ), used.tname() );
-            return;
-        }
+    // medication has special logic in consume, so it shouldn't be passed to invoke even though it has an iuse
+    if( used.has_use() && !used.is_medication() ) {
         if( used.has_flag( flag_TEMPORARY_ITEM ) ) {
             you.invoke_item( &used );
-        } else {
-            you.invoke_item( &used, used.position() );
         }
-
-    } else if( is_pet_food( used ) ) {
-        you.invoke_item( &used, used.position() );
+        you.invoke_item( &used, used.bub_pos() );
 
     } else if( !used.is_container_empty() && is_pet_food( used.get_contained() ) ) {
         unload_item( you, used );
 
-    } else if( !used.is_craft() && ( used.is_medication() || ( !used.type->has_use() &&
+    } else if( !used.is_craft() && ( used.is_medication() || ( !used.has_use() &&
                                      ( used.is_food() ||
                                        used.get_contained().is_food() ||
                                        used.get_contained().is_medication() ) ) ) ) {
@@ -609,8 +600,8 @@ void use_item( avatar &you, item &used )
 
     } else if( used.is_book() ) {
         you.read( &used );
-    } else if( used.type->has_use() ) {
-        you.invoke_item( &used, used.position() );
+    } else if( used.has_use() ) {
+        you.invoke_item( &used, used.bub_pos() );
     } else if( used.has_flag( flag_SPLINT ) ) {
         ret_val<bool> need_splint = you.can_wear( used );
         if( need_splint.success() ) {
@@ -655,8 +646,10 @@ bool unload_item( avatar &you, item &loc )
     if( !query_consume_ownership( it, you ) ) {
         return false;
     }
-    // Unload a container consuming moves per item successfully removed
-    if( it.is_container() || it.is_bandolier() || it.type->can_use( "holster" ) ) {
+    // Unload a container consuming moves per item successfully removed.
+    // Unload the ammo instead when it holds no items, such as a recharging holster relic.
+    if( ( it.is_container() || it.is_bandolier() || it.type->can_use( "holster" ) ) &&
+        !( it.contents.empty() && it.ammo_remaining() > 0 ) ) {
         if( it.contents.empty() ) {
             add_msg( m_info, _( "The %s is already empty!" ), it.tname() );
             return false;
@@ -850,14 +843,14 @@ bool unload_item( avatar &you, item &loc )
 std::vector<npc *> list_potential_theft_witnesses( avatar &you, const faction_id &owners )
 {
     std::vector<npc *> witnesses;
-    for( npc &guy : g->all_npcs() ) {
+    for( npc &npc_ : g->all_npcs() ) {
         // Only owners care about theft of their property
-        if( guy.get_faction() &&
-            guy.get_faction()->id == owners &&
-            rl_dist( guy.bub_pos(), you.bub_pos() ) < g_max_view_distance &&
-            guy.sees( you.bub_pos() )
+        if( npc_.get_faction() &&
+            npc_.get_faction()->id == owners &&
+            rl_dist( npc_.bub_pos(), you.bub_pos() ) < g_max_view_distance &&
+            npc_.sees( you.bub_pos() )
           ) {
-            witnesses.push_back( &guy );
+            witnesses.push_back( &npc_ );
         }
     }
     return witnesses;
@@ -866,13 +859,13 @@ std::vector<npc *> list_potential_theft_witnesses( avatar &you, const faction_id
 bool handle_theft_witnesses( avatar &you, const faction_id &owners )
 {
     std::vector<npc *> witnesses = list_potential_theft_witnesses( you, owners );
-    for( npc *guy : witnesses ) {
-        guy->say( "<witnessed_thievery>", 7 );
+    for( npc *npc_ : witnesses ) {
+        npc_->say( "<witnessed_thievery>", 7 );
     }
     if( !witnesses.empty() ) {
         if( you.add_faction_warning( owners ) ) {
-            for( npc *guy : witnesses ) {
-                guy->make_angry();
+            for( npc *npc_ : witnesses ) {
+                npc_->make_angry();
             }
         }
         return true;

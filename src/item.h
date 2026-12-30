@@ -1,5 +1,29 @@
 #pragma once
 
+#include "calendar.h"
+#include "catalua/catalua_icallback_actor.h"
+#include "coordinates.h"
+#include "game/damage.h"
+#include "data_vars.h"
+#include "utils/detached_ptr.h"
+#include "dimension_info.h"
+#include "enums.h"
+#include "flat_set.h"
+#include "game_object.h"
+#include "gun_mode.h"
+#include "io_tags.h"
+#include "iuse.h" // use_function
+#include "item_contents.h"
+#include "event/kill_tracker.h"
+#include "location_vector.h"
+#include "overmap/overmapbuffer.h"
+#include "pimpl.h"
+#include "utils/string_id.h"
+#include "type_id.h"
+#include "units.h"
+#include "value_ptr.h"
+#include "visitable.h"
+
 #include <climits>
 #include <cstdint>
 #include <functional>
@@ -10,28 +34,6 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-
-#include "calendar.h"
-#include "coordinates.h"
-#include "damage.h"
-#include "detached_ptr.h"
-#include "dimension_info.h"
-#include "enums.h"
-#include "flat_set.h"
-#include "game_object.h"
-#include "gun_mode.h"
-#include "io_tags.h"
-#include "item_contents.h"
-#include "kill_tracker.h"
-#include "location_vector.h"
-#include "overmapbuffer.h"
-#include "pimpl.h"
-#include "string_id.h"
-#include "type_id.h"
-#include "units.h"
-#include "value_ptr.h"
-#include "visitable.h"
-#include "data_vars.h"
 
 class Character;
 class JsonIn;
@@ -64,11 +66,6 @@ template<typename T>
 class ret_val;
 class item_location;
 struct attack_statblock;
-
-namespace enchant_vals
-{
-enum class mod : int;
-} // namespace enchant_vals
 
 using bodytype_id = std::string;
 using faction_id = string_id<faction>;
@@ -114,13 +111,27 @@ static const std::string source_p1_name = "source_" + p1_name;
 static const std::string source_p2_name = "source_" + p2_name;
 static const tripoint_abs_ms tripoint_abs_ms_min( tripoint_min );
 
+static const std::string TINT_VAR_PREFIX( "tint_" );
+
 static const std::string TINT_COLOR_VAR_NAME( "tint_color" );
 static const std::string TINT_COLOR_FG_VAR_NAME( "tint_color_fg" );
 static const std::string TINT_COLOR_BG_VAR_NAME( "tint_color_bg" );
+
 static const std::string TINT_MODE_VAR_NAME( "tint_blend_mode" );
+static const std::string TINT_MODE_FG_VAR_NAME( "tint_blend_mode_fg" );
+static const std::string TINT_MODE_BG_VAR_NAME( "tint_blend_mode_bg" );
+
 static const std::string TINT_SATURATION_VAR_NAME( "tint_saturation" );
+static const std::string TINT_SATURATION_FG_VAR_NAME( "tint_saturation_fg" );
+static const std::string TINT_SATURATION_BG_VAR_NAME( "tint_saturation_bg" );
+
 static const std::string TINT_CONTRAST_VAR_NAME( "tint_contrast" );
+static const std::string TINT_CONTRAST_FG_VAR_NAME( "tint_contrast_fg" );
+static const std::string TINT_CONTRAST_BG_VAR_NAME( "tint_contrast_bg" );
+
 static const std::string TINT_BRIGHTNESS_VAR_NAME( "tint_brightness" );
+static const std::string TINT_BRIGHTNESS_FG_VAR_NAME( "tint_brightness_fg" );
+static const std::string TINT_BRIGHTNESS_BG_VAR_NAME( "tint_brightness_bg" );
 
 /**
  *  Value and metadata for one property of an item
@@ -202,37 +213,6 @@ inline iteminfo::flags &operator|=( iteminfo::flags &l, iteminfo::flags r )
     return l = l | r;
 }
 
-class item_reload_option
-{
-    public:
-        item_reload_option() = default;
-
-        item_reload_option( const item_reload_option & );
-        item_reload_option &operator=( const item_reload_option & );
-
-        item_reload_option( const player *who, item *target, const item *parent,
-                            item &ammo );
-
-        const player *who = nullptr;
-        item *target = nullptr;
-        item *ammo;
-
-        int qty() const {
-            return qty_;
-        }
-        void qty( int val );
-
-        int moves() const;
-
-        explicit operator bool() const {
-            return who && target && ammo && qty_ > 0;
-        }
-
-    private:
-        int qty_ = 0;
-        int max_qty = INT_MAX;
-        const item *parent = nullptr;
-};
 
 inline bool is_crafting_component( const item &component );
 
@@ -352,7 +332,7 @@ class item : public location_visitable<item>, public game_object<item>
          * @param alert whether to display any messages
          * @return true if item reverted or false if no revert available.
          */
-        bool revert( const Character *ch, bool alert = true );
+        bool revert( Character *ch, bool alert = true );
 
         /**
          * Add or remove energy from a battery.
@@ -395,6 +375,12 @@ class item : public location_visitable<item>, public game_object<item>
          * @return new instance containing exactly qty charges or *this after detaching
          */
         detached_ptr<item> split( int qty );
+
+        /**
+         * Update state before removing the item from its current location.
+         * This must run while @ref loc or @ref saved_loc still identifies the old location.
+         */
+        auto prepare_for_location_removal() -> void;
 
         virtual bool attempt_detach( std::function < detached_ptr<item>( detached_ptr<item> && ) > )
         override;
@@ -566,12 +552,16 @@ class item : public location_visitable<item>, public game_object<item>
                           bool debug ) const;
         void combat_info( std::vector<iteminfo> &info, const iteminfo_query *parts, int batch,
                           bool debug ) const;
+        void throw_info( std::vector<iteminfo> &info, const iteminfo_query *parts, int batch,
+                         bool debug ) const;
         void damage_statblock_info( std::vector<iteminfo> &info, damage_instance attack,
                                     bool line_by_line ) const;
         void contents_info( std::vector<iteminfo> &info, const iteminfo_query *parts, int batch,
                             bool debug ) const;
         void final_info( std::vector<iteminfo> &info, const iteminfo_query &parts, int batch,
                          bool debug ) const;
+        void enchantment_info( std::vector<iteminfo> &info, const iteminfo_query &parts, int batch,
+                               bool debug ) const;
 
         /**
          * Calculate all burning calculations, but don't actually apply them to item.
@@ -686,8 +676,8 @@ class item : public location_visitable<item>, public game_object<item>
          * character against a monster.
          */
         /*@{*/
-        double effective_dps( const player &guy, const monster &mon ) const;
-        double effective_dps( const player &guy, const monster &mon, const attack_statblock &attack ) const;
+        double effective_dps( const player &you, const monster &mon ) const;
+        double effective_dps( const player &you, const monster &mon, const attack_statblock &attack ) const;
         /*@}*/
         /**
          * calculate effective dps against a stock set of monsters.  by default, assume g->u
@@ -696,19 +686,19 @@ class item : public location_visitable<item>, public game_object<item>
          * for_calc - include monsters intended for evaluation purposes
          * for_display and for_calc are inclusive
                */
-        std::map<std::string, double> dps( bool for_display, bool for_calc, const player &guy,
+        std::map<std::string, double> dps( bool for_display, bool for_calc, const player &you,
                                            const attack_statblock &attack ) const;
         std::map<std::string, double> dps( bool for_display, bool for_calc,
                                            const attack_statblock &attack ) const;
         /** return the average dps of the weapon against evaluation monsters */
-        double average_dps( const player &guy, const attack_statblock &attack ) const;
+        double average_dps( const player &you, const attack_statblock &attack ) const;
 
         double ideal_ranged_dps( const Character &who, std::optional<gun_mode> &mode ) const;
 
         /**
          * Whether the character needs both hands to wield this item.
          */
-        bool is_two_handed( const Character &guy ) const;
+        bool is_two_handed( const Character &you ) const;
 
         /** Is this item an effective melee weapon for the given damage type? */
         bool is_melee( damage_type dt ) const;
@@ -732,7 +722,7 @@ class item : public location_visitable<item>, public game_object<item>
          * Accounts for character's abilities and installed gun mods.
          * Guaranteed to be at least 1
          */
-        int reach_range( const Character &guy ) const;
+        int reach_range( const Character &you ) const;
 
         /**
          * Sets item charges.
@@ -893,6 +883,7 @@ class item : public location_visitable<item>, public game_object<item>
         int get_quality( const quality_id &id ) const;
         std::map<quality_id, int> get_qualities() const;
         bool count_by_charges() const;
+        bool is_stackable() const;
 
         /**
          * If count_by_charges(), returns charges, otherwise 1
@@ -914,9 +905,18 @@ class item : public location_visitable<item>, public game_object<item>
          * @param weather Weather manager to supply temperature.
          * @return true if the item has rotten away and should be removed, false otherwise.
          */
-        static detached_ptr<item> actualize_rot( detached_ptr<item> &&self, const tripoint_bub_ms &pnt,
-                temperature_flag temperature,
-                const weather_manager &weather );
+        struct rot_context {
+            tripoint_abs_ms position;
+            temperature_flag temperature = temperature_flag::TEMP_NORMAL;
+            const weather_manager *weather = nullptr;
+            int local_temperature = 0;
+        };
+
+        static auto actualize_rot( detached_ptr<item> &&self, const tripoint_bub_ms &pnt,
+                                   temperature_flag temperature,
+                                   const weather_manager &weather ) -> detached_ptr<item>;
+        static auto actualize_rot( detached_ptr<item> &&self,
+                                   const rot_context &context ) -> detached_ptr<item>;
 
         /**
          * Returns rot of the item since last rot calculation.
@@ -953,11 +953,12 @@ class item : public location_visitable<item>, public game_object<item>
          * @return true if the item is fully rotten and is ready to be removed
          */
         /*@{*/
-        static detached_ptr<item> process_rot( detached_ptr<item> &&self,  const tripoint_bub_ms &pos );
-        static detached_ptr<item> process_rot( detached_ptr<item> &&self,  bool seals,
-                                               const tripoint_bub_ms &pos,
-                                               player *carrier, temperature_flag flag,
-                                               const weather_manager &weather_generator );
+        static auto process_rot( detached_ptr<item> &&self, const tripoint_bub_ms &pos )
+        -> detached_ptr<item>;
+        static auto process_rot( detached_ptr<item> &&self, bool seals,
+                                 const tripoint_bub_ms &pos,
+                                 player *carrier, temperature_flag flag,
+                                 const weather_manager &weather_generator ) -> detached_ptr<item>;
         /*@}*/
 
         int get_comestible_fun() const;
@@ -975,8 +976,11 @@ class item : public location_visitable<item>, public game_object<item>
         void update_rot_from_location( temperature_flag temperature );
 
         /** Update @ref rot at the specified location without removing rotten-away items. */
-        void update_rot( const tripoint_bub_ms &pos, temperature_flag temperature,
-                         const weather_manager &weather_generator );
+        auto update_rot( const tripoint_bub_ms &pos, temperature_flag temperature,
+                         const weather_manager &weather_generator ) -> void;
+        auto update_rot( const rot_context &context ) -> void;
+        /// Temperature that update_rot currently applies; unplaced items use @p fallback.
+        auto rot_temperature( temperature_flag fallback ) const -> units::temperature;
 
         /** Get @ref rot value relative to shelf life (or 0 if item does not spoil) */
         double get_relative_rot() const;
@@ -1011,6 +1015,11 @@ class item : public location_visitable<item>, public game_object<item>
         bool rotten() const {
             return get_relative_rot() > 1.0;
         }
+
+        /** true if a parent container keeps this item from rotting */
+        auto is_in_preserving_container() const -> bool;
+        /// Storage flag of the vehicle part holding this item, or nullopt outside vehicle cargo.
+        auto vehicle_storage_temperature() const -> std::optional<temperature_flag>;
 
         /**
          * Whether the item has enough rot that it should get removed.
@@ -1272,12 +1281,12 @@ class item : public location_visitable<item>, public game_object<item>
         /*@{*/
         static detached_ptr<item> process( detached_ptr<item> &&self, player *carrier,
                                            const tripoint_bub_ms &pos,
-                                           bool activate,
+                                           bool activate, const int ticks,
                                            temperature_flag flag = temperature_flag::TEMP_NORMAL );
         static detached_ptr<item> process( detached_ptr<item> &&self, player *carrier,
                                            const tripoint_bub_ms &pos,
                                            bool activate,
-                                           temperature_flag flag, const weather_manager &weather_generator );
+                                           temperature_flag flag, const weather_manager &weather_generator, const int ticks );
         /*@}*/
         /**
          * Helper to bring a cable back to its initial state.
@@ -1288,6 +1297,7 @@ class item : public location_visitable<item>, public game_object<item>
          * Whether the item should be processed (by calling @ref process).
          */
         bool needs_processing() const;
+        auto invalidate_processing_cache_upwards() -> void;
         /**
          * The rate at which an item should be processed, in number of turns between updates.
          */
@@ -1296,9 +1306,8 @@ class item : public location_visitable<item>, public game_object<item>
          * Process and apply artifact effects. This should be called exactly once each turn, it may
          * modify character stats (like speed, strength, ...), so call it after those have been reset.
          * @param carrier The character carrying the artifact, can be null.
-         * @param pos The location of the artifact (should be the player location if carried).
          */
-        void process_artifact( player *carrier, const tripoint_bub_ms &pos );
+        void process_artifact( player *carrier );
         void process_relic( Character *carrier );
 
         bool destroyed_at_zero_charges() const;
@@ -1330,7 +1339,7 @@ class item : public location_visitable<item>, public game_object<item>
         bool is_tool() const;
         bool is_transformable() const;
         bool is_artifact() const;
-        bool is_relic() const;
+        bool is_relic( bool not_itype = false ) const;
         bool is_pocket_dimension_key() const;
         bool is_bucket() const;
         bool is_bucket_nonempty() const;
@@ -1474,6 +1483,12 @@ class item : public location_visitable<item>, public game_object<item>
          */
         bool can_holster( const item &obj, bool ignore = false ) const;
 
+        /** Checks if item is a bandolier and currently capable of storing obj
+         *  @param obj object that we want to holster
+         *  @param ignore only check item is compatible and ignore any existing contents
+         */
+        bool can_put_in_bandolier( const item &obj, bool ignore = false ) const;
+
         /**
          * Callback when a character starts wearing the item. The item is already in the worn
          * items vector and is called from there.
@@ -1515,13 +1530,12 @@ class item : public location_visitable<item>, public game_object<item>
         void on_damage( int qty, damage_type dt );
 
         /**
-         * Callback after an item is placed on the map, for any reason
-         * @param m The Map
-         * @param p Where in the map
+         * Callback after an item is placed, for any reason, including lazy load
+         * @param p Where was it placed
          */
-        void on_map_placement( const map &m, const tripoint_bub_ms &p );
+        void on_map_placement( const tripoint_abs_ms &abs_pos );
 
-        std::vector<trait_id> mutations_from_wearing( const Character &guy ) const;
+        std::vector<trait_id> mutations_from_wearing( const Character &you ) const;
 
         /**
          * Name of the item type (not the item), with proper plural.
@@ -1691,6 +1705,9 @@ class item : public location_visitable<item>, public game_object<item>
 
         /**If item made out of glass, or has the SHATTERS flag?*/
         bool can_shatter() const;
+
+        /** If the item is non-rigid: either has rigid = false or max_encumber higher than encumber */
+        bool is_non_rigid() const;
 
         /**
          * @name Item properties
@@ -1888,6 +1905,11 @@ class item : public location_visitable<item>, public game_object<item>
          * or similar.
          */
         bool is_power_armor() const;
+
+        bool requires_slots() const;
+        std::map<flag_id, int> get_provided_slots() const;
+        std::map<flag_id, int> get_required_slots() const;
+
         /**
          * If this is an armor item, return its armor data. You should probably not use this function,
          * use the various functions above (like @ref get_storage) to access armor data directly.
@@ -2020,6 +2042,12 @@ class item : public location_visitable<item>, public game_object<item>
          * @return amount of ammo consumed which will be between 0 and qty
          */
         int ammo_consume( int qty, const tripoint_bub_ms &pos );
+
+        /**
+         * Use UPS charges from this IS_UPS item, scaled by its ups_eff_mult.
+         * @return UPS charges used, between 0 and qty
+         */
+        auto use_ups_charges( int qty, const tripoint_bub_ms &pos ) -> int;
 
         /** Specific ammo data, returns nullptr if item is neither ammo nor loaded with any */
         const itype *ammo_data() const;
@@ -2223,6 +2251,11 @@ class item : public location_visitable<item>, public game_object<item>
          */
         bool has_use() const;
         /**
+         * Returns use methods injected by flags present on this item (or its mods)
+         * but not on the item type itself, as declared via the flag's "use_method" field.
+         */
+        auto get_injected_use_methods() const -> std::map<std::string, use_function>;
+        /**
          * Returns the pointer to use_function with name use_name assigned to the type of
          * this item or any of its contents. Checks contents recursively.
          * Returns nullptr if not found.
@@ -2377,22 +2410,25 @@ class item : public location_visitable<item>, public game_object<item>
         void set_cached_tool_selections( const std::vector<comp_selection<tool_comp>> &selections );
         const std::vector<comp_selection<tool_comp>> &get_cached_tool_selections() const;
 
-        std::optional<dimension_info> pocket_dim;
+        cata::value_ptr<dimension_info> pocket_dim;
 
-        const std::vector<enchantment> &get_enchantments() const;
+        bool add_enchantment( const enchantment_id &ench );
+        bool add_enchantment( const enchantment &ench );
+
+        const std::vector<enchantment> &get_enchantments( bool dynamic ) const;
 
         /**
          * Calculate bonus from enchantments that affect this item only.
          */
         double bonus_from_enchantments( const Character &owner, double base,
-                                        enchant_vals::mod value, bool round = false ) const;
+                                        enchantment_value_id value, bool round = false ) const;
 
         /**
          * Calculate bonus from enchantments that affect this item only,
-         * assume it's wielded and all enchantments' conditions are satisfied.
+         * Only supports item only conditions.
          */
-        double bonus_from_enchantments_wielded( double base, enchant_vals::mod value,
-                                                bool round = false ) const;
+        double bonus_from_enchantments( double base, enchantment_value_id value,
+                                        bool round = false ) const;
 
         /** Returns the type of location where the item is found */
         item_location_type where() const;
@@ -2413,14 +2449,27 @@ class item : public location_visitable<item>, public game_object<item>
 
         /** returns the parent item, or a null pointer if it has no parent */
         item *parent_item() const;
-        const std::vector<relic_recharge> &get_relic_recharge_scheme() const;
+        auto get_relic_recharge_scheme() const -> std::vector<relic_recharge>;
 
     private:
+        struct absolute_rot_process_options {
+            bool seals = false;
+            player *carrier = nullptr;
+            const rot_context &context;
+        };
+
         const use_function *get_use_internal( const std::string &use_name ) const;
         static detached_ptr<item> process_internal( detached_ptr<item> &&self, player *carrier,
                 const tripoint_bub_ms &pos, bool activate,
-                bool seals, temperature_flag flag, const weather_manager &weather_generator );
-        auto is_in_preserving_container() const -> bool;
+                bool seals, temperature_flag flag, const weather_manager &weather_generator, const int ticks );
+        static auto actualize_rot( detached_ptr<item> &&self, const tripoint_bub_ms &pnt,
+                                   temperature_flag temperature,
+                                   const weather_manager &weather, bool seals ) -> detached_ptr<item>;
+        static auto actualize_rot( detached_ptr<item> &&self,
+                                   const rot_context &context, bool seals ) -> detached_ptr<item>;
+        static auto process_rot( detached_ptr<item> &&self,
+                                 const absolute_rot_process_options &options ) -> detached_ptr<item>;
+        auto is_in_sealing_container() const -> bool;
         auto mark_rot_checked_now() -> void;
 
         /** Helper for checking reloadability. **/
@@ -2466,7 +2515,7 @@ class item : public location_visitable<item>, public game_object<item>
         static detached_ptr<item> process_litcig( detached_ptr<item> &&self, player *carrier,
                 const tripoint_bub_ms &pos );
         static detached_ptr<item> process_extinguish( detached_ptr<item> &&self, player *carrier,
-                const tripoint_bub_ms &pos );
+                const tripoint_bub_ms &posi, const int ticks );
         // Place conditions that should remove fake smoke item in this sub-function
         static detached_ptr<item> process_fake_smoke( detached_ptr<item> &&self, player *carrier,
                 const tripoint_bub_ms &pos );
@@ -2478,9 +2527,10 @@ class item : public location_visitable<item>, public game_object<item>
                 const tripoint_bub_ms &pos );
         static detached_ptr<item> process_UPS( detached_ptr<item> &&self, player *carrier,
                                                const tripoint_bub_ms &pos );
-        static detached_ptr<item> process_blackpowder_fouling( detached_ptr<item> &&self, player *carrier );
+        static detached_ptr<item> process_blackpowder_fouling( detached_ptr<item> &&self, player *carrier,
+                const int ticks );
         static detached_ptr<item> process_tool( detached_ptr<item> &&self, player *carrier,
-                                                const tripoint_bub_ms &pos );
+                                                const tripoint_bub_ms &pos, const int ticks );
 
         //Process wet is built different because sigh
         bool process_wet( player *carrier, const tripoint_bub_ms &pos );
@@ -2513,6 +2563,8 @@ class item : public location_visitable<item>, public game_object<item>
         auto set_dispersion_bonus( int bonus ) -> void;
         auto get_recoil_bonus() const -> int;
         auto set_recoil_bonus( int bonus ) -> void;
+        // any relic data specific to this item
+        cata::value_ptr<relic> relic_data;
     private:
         location_vector<item> components;
         const itype *curammo = nullptr;
@@ -2549,8 +2601,6 @@ class item : public location_visitable<item>, public game_object<item>
 
         cata::value_ptr<craft_data> craft_data_;
 
-        // any relic data specific to this item
-        cata::value_ptr<relic> relic_data;
     public:
         int charges;
         units::energy energy;      // Amount of energy currently stored in a battery
@@ -2561,6 +2611,7 @@ class item : public location_visitable<item>, public game_object<item>
         int frequency = 0;         // Radio frequency
         snippet_id snip_id = snippet_id::NULL_ID(); // Associated dynamic text snippet id.
         int irradiation = 0;       // Tracks radiation dosage.
+        int turns_active = 0;      // Turns toward the next charge of a turns_per_charge tool.
 
         int mission_id = -1;       // Refers to a mission in game's master list
         int player_id = -1;        // Only give a mission to the right player!
@@ -2635,7 +2686,7 @@ bool item_ptr_compare_by_charges( const item *left, const item *right );
  */
 inline bool is_crafting_component( const item &component )
 {
-    return ( component.allow_crafting_component() || component.count_by_charges() );
+    return component.allow_crafting_component();
 }
 
 
@@ -2643,6 +2694,8 @@ namespace charge_removal_blacklist
 {
 const std::set<itype_id> &get();
 void load( const JsonObject &jo );
+void defer( item *, int );
+void split_deferred();
 void reset();
 } // namespace charge_removal_blacklist
 

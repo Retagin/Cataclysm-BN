@@ -4,7 +4,7 @@
     "copy-from": "cannon_round_ball",
     "type": "AMMO",
     "name": { "str": "explosive cannon shell" },
-    "description": "A bundle of wadding, black gunpowder, and a tightly-packed explosive shell with a percussion fuse.  A Civil War era \"common shell\" for cannons of 3-inch bore, whatever it hits probably won't live to regret it.",
+    "description": "A bundle of wadding, black gunpowder, and a tightly-packed explosive shell with a percussion fuse.  A Civil War era \"common shell\" for cannons of 3-inch bore, whatever it hits probably won't live to regret it.  Nor will you, if you're too close to the target.",
     "//": "Exact weight of component items.",
     "weight": "5051 g",
     "volume": "1 L",
@@ -15,6 +15,8 @@
     "damage": { "damage_type": "bullet", "amount": 250, "armor_penetration": 50 },
     "dispersion": 500,
     "recoil": 52500,
+    "speed": 200,
+    "loudness": 156,
     "extend": { "effects": [ "EXPLOSIVE_BIG", "NO_PENETRATE_OBSTACLES" ] }
   },
   {
@@ -39,7 +41,8 @@
     "damage": { "damage_type": "bullet", "amount": 200, "armor_penetration": 50 },
     "dispersion": 620,
     "recoil": 26250,
-    "loudness": 900,
+    "speed": 200,
+    "loudness": 156,
     "effects": [ "COOKOFF", "MUZZLE_SMOKE", "BLACKPOWDER" ]
   },
   {

@@ -47,9 +47,12 @@
     "casing": "25mm_casing",
     "damage": { "damage_type": "bullet", "amount": 200, "armor_penetration": 75 },
     "range": 60,
+    "arming_distance": 2,
     "dispersion": 150,
     "recoil": 49500,
     "count": 15,
+    "speed": 1100,
+    "loudness": 182,
     "effects": [ "AMMO_25MM_HEI", "INCENDIARY", "NO_PENETRATE_OBSTACLES" ],
     "explode_in_fire": true
   },
@@ -73,6 +76,8 @@
     "dispersion": 125,
     "recoil": 43750,
     "count": 15,
+    "speed": 1345,
+    "loudness": 183,
     "effects": [ "COOKOFF" ]
   },
   {
@@ -94,6 +99,8 @@
     "dispersion": 200,
     "recoil": 52000,
     "count": 10,
+    "speed": 1100,
+    "loudness": 182,
     "effects": [ "COOKOFF", "RECYCLED" ]
   },
   {
@@ -115,7 +122,7 @@
     "copy-from": "25mm_slug",
     "type": "AMMO",
     "name": { "str_sp": "reloaded 25x137mm HE" },
-    "description": "A 25x137mm autocannon round with its primer replaced, loaded with a homemade explosive round.  Useful against lightly armored targets, though not as effective as the real thing.",
+    "description": "A 25x137mm autocannon round with its primer replaced, loaded with a homemade explosive round.  Useful against lightly armored targets, though not as effective as the real thing and lacks a minimum arming distance.",
     "proportional": {
       "price_postapoc": 1.25,
       "weight": 0.9,
@@ -159,9 +166,12 @@
     "casing": "105mm_casing",
     "damage": { "damage_type": "bullet", "amount": 2500, "armor_penetration": 1250 },
     "range": 75,
+    "arming_distance": 2,
     "dispersion": 150,
     "recoil": 375000,
     "count": 1,
+    "speed": 1000,
+    "loudness": 184,
     "effects": [ "CUSTOM_EXPLOSION", "NO_PENETRATE_OBSTACLES" ],
     "explode_in_fire": true,
     "explosion": { "damage": 100, "radius": 2 }
@@ -187,6 +197,8 @@
     "dispersion": 175,
     "recoil": 350000,
     "count": 1,
+    "speed": 1478,
+    "loudness": 186,
     "effects": [ "COOKOFF", "INCENDIARY" ]
   },
   {
@@ -208,6 +220,8 @@
     "dispersion": 250,
     "recoil": 300000,
     "count": 1,
+    "speed": 1478,
+    "loudness": 186,
     "effects": [ "COOKOFF", "RECYCLED" ]
   },
   {
@@ -229,7 +243,9 @@
     "copy-from": "105mm_slug",
     "type": "AMMO",
     "name": { "str_sp": "reloaded 105mm HE" },
-    "description": "A 105mm shell with a new electric primer installed, loaded with a homemade explosive round.  Obsolete or not, it packs quite a punch.",
+    "description": "A 105mm shell with a new electric primer installed, loaded with a homemade explosive round.  Obsolete or not it packs quite a punch, though it lacks a minimum arming distance",
+    "speed": 1000,
+    "loudness": 184,
     "proportional": {
       "price_postapoc": 1.25,
       "weight": 0.9,
@@ -272,9 +288,12 @@
     "casing": "120mm_case_base",
     "damage": { "damage_type": "bullet", "amount": 4000, "armor_penetration": 2000 },
     "range": 90,
+    "arming_distance": 3,
     "dispersion": 200,
     "recoil": 900000,
     "count": 1,
+    "speed": 1140,
+    "loudness": 186,
     "effects": [ "CUSTOM_EXPLOSION", "NO_PENETRATE_OBSTACLES" ],
     "explode_in_fire": true,
     "explosion": { "damage": 150, "radius": 3 }
@@ -299,6 +318,8 @@
     "dispersion": 225,
     "recoil": 787500,
     "count": 1,
+    "speed": 1630,
+    "loudness": 187,
     "effects": [ "COOKOFF", "INCENDIARY" ]
   },
   {
@@ -321,6 +342,8 @@
     "dispersion": 150,
     "recoil": 225000,
     "count": 1,
+    "speed": 1410,
+    "loudness": 186,
     "effects": [ "COOKOFF", "SHOT", "RECYCLED" ]
   },
   {
@@ -356,6 +379,8 @@
     "dispersion": 300,
     "recoil": 450000,
     "count": 1,
+    "speed": 1200,
+    "loudness": 186,
     "effects": [ "COOKOFF", "RECYCLED" ]
   },
   {
@@ -377,7 +402,7 @@
     "copy-from": "120mm_usable_slug",
     "type": "AMMO",
     "name": { "str_sp": "reloaded 120mm HE" },
-    "description": "A makeshift, rebuilt 120mm shell with a new electric primer installed, loaded with a homemade explosive round.  Packs an explosive punch that could ruin anyone's whole day.",
+    "description": "A makeshift, rebuilt 120mm shell with a new electric primer installed, loaded with a homemade explosive round.  Packs an explosive punch that could ruin anyone's whole day, though it lacks a minimum arming distance.",
     "proportional": {
       "price_postapoc": 1.25,
       "weight": 0.9,
@@ -419,9 +444,12 @@
     "ammo_type": "155mm",
     "damage": { "damage_type": "bullet", "amount": 5000, "armor_penetration": 2500 },
     "range": 120,
+    "arming_distance": 5,
     "dispersion": 275,
     "recoil": 1031250,
     "count": 1,
+    "speed": 1000,
+    "loudness": 190,
     "effects": [ "CUSTOM_EXPLOSION", "NO_PENETRATE_OBSTACLES" ],
     "explode_in_fire": true,
     "explosion": { "damage": 200, "radius": 5 }
@@ -442,9 +470,12 @@
     "ammo_type": "155mm",
     "damage": { "damage_type": "bullet", "amount": 4500, "armor_penetration": 1125 },
     "range": 120,
+    "arming_distance": 10,
     "dispersion": 300,
     "recoil": 1050000,
     "count": 1,
+    "speed": 1000,
+    "loudness": 190,
     "effects": [ "AMMO_155MM_FRAG", "NO_PENETRATE_OBSTACLES" ],
     "explode_in_fire": true
   },
@@ -467,6 +498,8 @@
     "dispersion": 200,
     "recoil": 400000,
     "count": 1,
+    "speed": 1000,
+    "loudness": 190,
     "effects": [ "COOKOFF", "SHOT", "RECYCLED" ]
   },
   {
@@ -501,6 +534,8 @@
     "dispersion": 400,
     "recoil": 800000,
     "count": 1,
+    "speed": 1000,
+    "loudness": 190,
     "effects": [ "COOKOFF", "RECYCLED" ]
   },
   {
@@ -522,7 +557,7 @@
     "copy-from": "155mm_slug",
     "type": "AMMO",
     "name": { "str_sp": "reloaded 155mm HE" },
-    "description": "A makeshift separate-loading HE round for 155mm.  Consists of a homemade explosive shell with fuze installed, a bag of propellant, and a replacement primer.  Using it for direct-fire isn't ideal, but it should be more than enough to ruin anyone's day.",
+    "description": "A makeshift separate-loading HE round for 155mm.  Consists of a homemade explosive shell with fuze installed, a bag of propellant, and a replacement primer.  Using it for direct-fire isn't ideal, and it lacks any sort of safeguard against detonating at close range, but it should be more than enough to ruin anyone's day.",
     "proportional": {
       "price_postapoc": 1.25,
       "weight": 0.9,
@@ -566,6 +601,8 @@
     "dispersion": 800,
     "recoil": 800000,
     "count": 1,
+    "speed": 1000,
+    "loudness": 190,
     "effects": [ "COOKOFF", "RECYCLED", "MININUKE_MOD", "NO_PENETRATE_OBSTACLES" ]
   },
   {
@@ -575,7 +612,9 @@
     "name": { "str_sp": "25mm casing" },
     "description": "A canister from a spent 25mm shell.",
     "volume": "135 ml",
-    "weight": "20 g"
+    "weight": "50 g",
+    "stackable": true,
+    "damage_states": [ 0, 0 ]
   },
   {
     "type": "GENERIC",

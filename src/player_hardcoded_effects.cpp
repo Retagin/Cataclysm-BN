@@ -1,45 +1,46 @@
-#include "player.h" // IWYU pragma: associated
-
-#include <array>
-#include <cstdlib>
-#include <memory>
-
+#include "action_time_scale.h"
 #include "activity_handlers.h"
 #include "avatar.h"
 #include "character.h"
 #include "character_effects.h"
 #include "character_functions.h"
-#include "damage.h"
+#include "game/damage.h"
 #include "effect.h"
 #include "enums.h"
-#include "event.h"
-#include "event_bus.h"
-#include "field_type.h"
+#include "event/event.h"
+#include "event/event_bus.h"
 #include "game.h"
 #include "int_id.h"
-#include "map.h"
+#include "map/field_type.h"
+#include "map/map.h"
+#include "map/mapdata.h"
 #include "map_iterator.h"
-#include "mapdata.h"
 #include "martialarts.h"
 #include "messages.h"
-#include "morale_types.h"
 #include "mongroup.h"
 #include "monster.h"
+#include "morale_types.h"
 #include "mutation_data.h"
+#include "profile.h"
+#include "player.h" // IWYU pragma: associated
 #include "player_activity.h"
 #include "pldata.h"
 #include "rng.h"
-#include "sdl_wrappers.h"
 #include "sounds.h"
-#include "stomach.h"
-#include "string_formatter.h"
+#include "item/stomach.h"
+#include "utils/string_formatter.h"
 #include "teleport.h"
 #include "text_snippets.h"
 #include "translations.h"
-#include "weather.h"
-#include "vitamin.h"
+#include "type_id.h"
+#include "item/vitamin.h"
+#include "weather/weather.h"
+
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <functional>
+#include <memory>
 
 static const activity_id ACT_FIRSTAID( "ACT_FIRSTAID" );
 
@@ -98,8 +99,6 @@ static const mongroup_id GROUP_NETHER( "GROUP_NETHER" );
 
 static const mtype_id mon_dermatik_larva( "mon_dermatik_larva" );
 
-static const bionic_id bio_infolink( "bio_infolink" );
-
 static const trait_id trait_CHLOROMORPH( "CHLOROMORPH" );
 static const trait_id trait_HEAVYSLEEPER2( "HEAVYSLEEPER2" );
 static const trait_id trait_HIBERNATE( "HIBERNATE" );
@@ -107,10 +106,14 @@ static const trait_id trait_INFRESIST( "INFRESIST" );
 static const trait_id trait_M_IMMUNE( "M_IMMUNE" );
 static const trait_id trait_M_SKIN3( "M_SKIN3" );
 static const trait_id trait_NOPAIN( "NOPAIN" );
-static const trait_id trait_SEESLEEP( "SEESLEEP" );
 static const trait_id trait_SCHIZOPHRENIC( "SCHIZOPHRENIC" );
 static const trait_id trait_THRESH_MYCUS( "THRESH_MYCUS" );
 static const trait_id trait_WATERSLEEP( "WATERSLEEP" );
+
+static const enchantment_flag_id ench_flag_EVIL( "EVIL" );
+static const enchantment_flag_id ench_flag_INTERNAL_ALARMCLOCK( "INTERNAL_ALARMCLOCK" );
+static const enchantment_flag_id ench_flag_SLEEP_SIGHT( "SLEEP_SIGHT" );
+static const enchantment_flag_id ench_flag_NO_LIGHT_WAKE( "NO_LIGHT_WAKE" );
 
 static void eff_fun_onfire( player &u, effect &it )
 {
@@ -141,7 +144,7 @@ static void eff_fun_fungus( player &u, effect &it )
             if( one_in( 600 ) ) {
                 u.add_msg_if_player( m_warning, _( "You feel nauseous." ) );
             }
-            if( calendar::once_every( 10_minutes ) ) {
+            if( action_time_scale::once_every_this_tick( 10_minutes ) ) {
                 u.add_msg_if_player( m_warning, _( "You smell and taste mushrooms." ) );
             }
             it.mod_duration( 1_turns );
@@ -290,11 +293,11 @@ static void eff_fun_hallu( player &u, effect &it )
         u.add_effect( effect_visuals, time_duration::from_turns( peakTime - comedownTime ) );
     } else if( dur > comedownTime && dur < peakTime ) {
         // Full symptoms
-        u.mod_per_bonus( -2 );
-        u.mod_int_bonus( -1 );
-        u.mod_dex_bonus( -2 );
+        u.mod_per_bonus( -2, true );
+        u.mod_int_bonus( -1, true );
+        u.mod_dex_bonus( -2, true );
         u.add_miss_reason( _( "Dancing fractals distract you." ), 2 );
-        u.mod_str_bonus( -1 );
+        u.mod_str_bonus( -1, true );
         if( u.is_player() && one_in( 50 ) ) {
             g->spawn_hallucination( u.bub_pos() + tripoint_rel_ms( rng( -10, 10 ), rng( -10, 10 ), 0 ) );
         }
@@ -327,17 +330,17 @@ struct temperature_effect {
 
     void apply( player &u ) const {
         if( str_pen > 0 ) {
-            u.mod_str_bonus( -str_pen );
+            u.mod_str_bonus( -str_pen, true );
         }
         if( dex_pen > 0 ) {
-            u.mod_dex_bonus( -dex_pen );
+            u.mod_dex_bonus( -dex_pen, true );
             u.add_miss_reason( _( miss_msg ), dex_pen );
         }
         if( int_pen > 0 ) {
-            u.mod_int_bonus( -int_pen );
+            u.mod_int_bonus( -int_pen, true );
         }
         if( per_pen > 0 ) {
-            u.mod_per_bonus( -per_pen );
+            u.mod_per_bonus( -per_pen, true );
         }
         if( !msg.empty() && !u.has_effect( effect_sleep ) && one_in( msg_chance ) ) {
             u.add_msg_if_player( m_warning, "%s", _( msg ) );
@@ -415,7 +418,7 @@ static void eff_fun_hot( player &u, effect &it )
             debugmsg( "%s has no head(?!)", u.disp_name() );
             return;
         }
-        int temp_cur = iter->second.get_temp_cur();
+        const auto temp_cur = units::to_legacy_bodypart_temp( iter->second.get_temp_cur() );
         if( one_in( std::max( 25, std::min( 89500, 90000 - temp_cur ) ) ) ) {
             u.vomit();
         }
@@ -488,6 +491,7 @@ static void eff_fun_mutating( player &u, effect &it )
 
 void Character::hardcoded_effects( effect &it )
 {
+    ZoneScoped;
     if( auto buff = ma_buff::from_effect( it ) ) {
         if( buff->is_valid_character( *this ) ) {
             buff->apply_character( *this );
@@ -581,7 +585,8 @@ void Character::hardcoded_effects( effect &it )
     } else if( id == effect_evil ) {
         // Worn or wielded; diminished effects
         bool lesserEvil = primary_weapon().has_effect_when_wielded( AEP_EVIL ) ||
-                          primary_weapon().has_effect_when_carried( AEP_EVIL );
+                          primary_weapon().has_effect_when_carried( AEP_EVIL ) ||
+                          has_enchantment_flag( ench_flag_EVIL );
         for( auto &w : worn ) {
             if( w->has_effect_when_worn( AEP_EVIL ) ) {
                 lesserEvil = true;
@@ -590,24 +595,24 @@ void Character::hardcoded_effects( effect &it )
         }
         if( lesserEvil ) {
             // Only minor effects, some even good!
-            mod_str_bonus( dur > 450_minutes ? 10.0 : dur / 45_minutes );
+            mod_str_bonus( dur > 450_minutes ? 10.0 : dur / 45_minutes, true );
             if( dur < 1_hours ) {
-                mod_dex_bonus( 1 );
+                mod_dex_bonus( 1, true );
             } else {
                 int dex_mod = -( dur > 360_minutes ? 10.0 : ( dur - 1_hours ) / 30_minutes );
-                mod_dex_bonus( dex_mod );
+                mod_dex_bonus( dex_mod, true );
                 add_miss_reason( _( "Why waste your time on that insignificant speck?" ), -dex_mod );
             }
-            mod_int_bonus( -( dur > 300_minutes ? 10.0 : ( dur - 50_minutes ) / 25_minutes ) );
-            mod_per_bonus( -( dur > 480_minutes ? 10.0 : ( dur - 80_minutes ) / 40_minutes ) );
+            mod_int_bonus( -( dur > 300_minutes ? 10.0 : ( dur - 50_minutes ) / 25_minutes ), true );
+            mod_per_bonus( -( dur > 480_minutes ? 10.0 : ( dur - 80_minutes ) / 40_minutes ), true );
         } else {
             // Major effects, all bad.
-            mod_str_bonus( -( dur > 500_minutes ? 10.0 : dur / 50_minutes ) );
+            mod_str_bonus( -( dur > 500_minutes ? 10.0 : dur / 50_minutes ), true );
             int dex_mod = -( dur > 600_minutes ? 10.0 : dur / 60_minutes );
-            mod_dex_bonus( dex_mod );
+            mod_dex_bonus( dex_mod, true );
             add_miss_reason( _( "Why waste your time on that insignificant speck?" ), -dex_mod );
-            mod_int_bonus( -( dur > 450_minutes ? 10.0 : dur / 45_minutes ) );
-            mod_per_bonus( -( dur > 400_minutes ? 10.0 : dur / 40_minutes ) );
+            mod_int_bonus( -( dur > 450_minutes ? 10.0 : dur / 45_minutes ), true );
+            mod_per_bonus( -( dur > 400_minutes ? 10.0 : dur / 40_minutes ), true );
         }
     } else if( id == effect_attention ) {
         if( intense > 6 ) {
@@ -750,9 +755,11 @@ void Character::hardcoded_effects( effect &it )
                     if( g->m.impassable( dest ) ) {
                         g->m.make_rubble( dest, f_rubble_rock );
                     }
-                    MonsterGroupResult spawn_details = MonsterGroupManager::GetResultFromGroup(
-                                                           GROUP_NETHER );
-                    g->place_critter_at( spawn_details.name, dest );
+                    auto spawn_details_vec = MonsterGroupManager::GetResultFromGroup(
+                                                 GROUP_NETHER );
+                    for( auto spawn_details : spawn_details_vec ) {
+                        g->place_critter_at( spawn_details.name, dest );
+                    }
                     if( g->u.sees( dest ) ) {
                         g->cancel_activity_or_ignore_query( distraction_type::hostile_spotted_far,
                                                             _( "A monster appears nearby!" ) );
@@ -1013,7 +1020,7 @@ void Character::hardcoded_effects( effect &it )
             } else if( has_effect( effect_antibiotic ) ) {
                 // Normal antibiotic prevents progression
             } else if( has_effect( effect_weak_antibiotic ) ) {
-                if( calendar::once_every( 4_turns ) ) {
+                if( action_time_scale::once_every_this_tick( 4_turns ) ) {
                     // Weak antibiotic slows down to a quarter
                     it.mod_duration( 1_turns );
                 }
@@ -1061,7 +1068,7 @@ void Character::hardcoded_effects( effect &it )
             } else if( has_effect( effect_antibiotic ) ) {
                 // No progression
             } else if( has_effect( effect_weak_antibiotic ) ) {
-                if( calendar::once_every( 4_turns ) ) {
+                if( action_time_scale::once_every_this_tick( 4_turns ) ) {
                     it.mod_duration( 1_turns );
                 }
             } else if( dur > 1_days ) {
@@ -1133,7 +1140,7 @@ void Character::hardcoded_effects( effect &it )
         }
 
         // TODO: Move this to update_needs when NPCs can mutate
-        if( calendar::once_every( 10_minutes ) && ( has_trait( trait_CHLOROMORPH ) ||
+        if( action_time_scale::once_every_this_tick( 10_minutes ) && ( has_trait( trait_CHLOROMORPH ) ||
                 has_trait( trait_M_SKIN3 ) || has_trait( trait_WATERSLEEP ) ) &&
             g->m.is_outside( bub_pos() ) ) {
             if( has_trait( trait_CHLOROMORPH ) ) {
@@ -1154,7 +1161,7 @@ void Character::hardcoded_effects( effect &it )
                     if( get_fatigue() >= 0 ) {
                         mod_fatigue( -5 ); // Local guides need less sleep on fungal soil
                     }
-                    if( calendar::once_every( 1_hours ) ) {
+                    if( action_time_scale::once_every_this_tick( 1_hours ) ) {
                         spores(); // spawn some P O O F Y   B O I S
                     }
                 }
@@ -1167,8 +1174,9 @@ void Character::hardcoded_effects( effect &it )
         bool woke_up = false;
         int tirednessVal = rng( 5, 200 ) + rng( 0, std::abs( get_fatigue() * 2 * 5 ) );
         if( !is_blind() && !has_effect( effect_narcosis ) ) {
-            if( !has_trait(
-                    trait_SEESLEEP ) ) { // People who can see while sleeping are acclimated to the light.
+            // If you can see while sleeping light probably doesn't bother you
+            if( !has_enchantment_flag( ench_flag_SLEEP_SIGHT ) &&
+                !has_enchantment_flag( ench_flag_NO_LIGHT_WAKE ) ) {
                 if( has_trait( trait_HEAVYSLEEPER2 ) && !has_trait( trait_HIBERNATE ) ) {
                     // So you can too sleep through noon
                     if( ( tirednessVal * 1.25 ) < g->m.ambient_light_at( bub_pos() ) && ( get_fatigue() < 10 ||
@@ -1194,7 +1202,7 @@ void Character::hardcoded_effects( effect &it )
                     it.set_duration( 0_turns );
                     woke_up = true;
                 }
-            } else if( has_active_mutation( trait_SEESLEEP ) ) {
+            } else if( has_enchantment_flag( ench_flag_SLEEP_SIGHT ) ) {
                 Creature *hostile_critter = g->is_hostile_very_close();
                 if( hostile_critter != nullptr ) {
                     add_msg_if_player( _( "You see %s approaching!" ),
@@ -1210,12 +1218,12 @@ void Character::hardcoded_effects( effect &it )
             // Cold or heat may wake you up.
             // Player will sleep through cold or heat if fatigued enough
             for( const auto &pr : get_body() ) {
-                int temp_cur = pr.second.get_temp_cur();
-                if( temp_cur < BODYTEMP_VERY_COLD - get_fatigue() / 2 ) {
+                const auto temp_cur = units::to_legacy_bodypart_temp( pr.second.get_temp_cur() );
+                if( temp_cur < units::to_legacy_bodypart_temp( BODYTEMP_VERY_COLD ) - get_fatigue() / 2 ) {
                     if( one_in( 30000 ) ) {
                         add_msg_if_player( _( "You toss and turn trying to keep warm." ) );
                     }
-                    if( temp_cur < BODYTEMP_FREEZING - get_fatigue() / 2 ||
+                    if( temp_cur < units::to_legacy_bodypart_temp( BODYTEMP_FREEZING ) - get_fatigue() / 2 ||
                         one_in( temp_cur * 6 + 30000 ) ) {
                         add_msg_if_player( m_bad, _( "It's too cold to sleep." ) );
                         // Set ourselves up for removal
@@ -1223,11 +1231,11 @@ void Character::hardcoded_effects( effect &it )
                         woke_up = true;
                         break;
                     }
-                } else if( temp_cur > BODYTEMP_VERY_HOT + get_fatigue() / 2 ) {
+                } else if( temp_cur > units::to_legacy_bodypart_temp( BODYTEMP_VERY_HOT ) + get_fatigue() / 2 ) {
                     if( one_in( 30000 ) ) {
                         add_msg_if_player( _( "You toss and turn in the heat." ) );
                     }
-                    if( temp_cur > BODYTEMP_SCORCHING + get_fatigue() / 2 ||
+                    if( temp_cur > units::to_legacy_bodypart_temp( BODYTEMP_SCORCHING ) + get_fatigue() / 2 ||
                         one_in( 90000 - temp_cur ) ) {
                         add_msg_if_player( m_bad, _( "It's too hot to sleep." ) );
                         // Set ourselves up for removal
@@ -1270,7 +1278,7 @@ void Character::hardcoded_effects( effect &it )
     } else if( id == effect_alarm_clock ) {
         if( in_sleep_state() ) {
             const bool asleep = has_effect( effect_sleep );
-            if( has_bionic( bio_infolink ) ) {
+            if( has_enchantment_flag( ench_flag_INTERNAL_ALARMCLOCK ) ) {
                 if( dur == 1_turns ) {
                     if( !asleep ) {
                         add_msg_if_player( _( "Your internal chronometer went off and you haven't slept a wink." ) );

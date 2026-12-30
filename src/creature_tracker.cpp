@@ -1,18 +1,22 @@
 #include "creature_tracker.h"
 
-#include <algorithm>
-#include <cassert>
-#include <ostream>
-#include <string>
-#include <utility>
-
 #include "debug.h"
+#include "explosion_queue.h"
+#include "map/map.h"
 #include "mongroup.h"
 #include "monster.h"
 #include "mtype.h"
-#include "point.h"
-#include "string_formatter.h"
+#include "math/point.h"
+#include "utils/string_formatter.h"
 #include "type_id.h"
+
+#include <algorithm>
+#include <cassert>
+#include <iterator>
+#include <ostream>
+#include <ranges>
+#include <string>
+#include <utility>
 
 #define dbg(x) DebugLogFL((x),DC::Game)
 
@@ -20,11 +24,16 @@ Creature_tracker::Creature_tracker() = default;
 
 Creature_tracker::~Creature_tracker() = default;
 
-shared_ptr_fast<monster> Creature_tracker::find( const tripoint_bub_ms &pos ) const
+auto Creature_tracker::find( const tripoint_bub_ms &pos ) const -> shared_ptr_fast<monster>
+{
+    return find( bub_to_abs( pos ) );
+}
+
+auto Creature_tracker::find( const tripoint_abs_ms &pos ) const -> shared_ptr_fast<monster>
 {
     const auto iter = monsters_by_location.find( pos );
     if( iter != monsters_by_location.end() ) {
-        const shared_ptr_fast<monster> &mon_ptr = iter->second;
+        const auto &mon_ptr = iter->second;
         if( !mon_ptr->is_dead() ) {
             return mon_ptr;
         }
@@ -67,7 +76,7 @@ bool Creature_tracker::add( const shared_ptr_fast<monster> &critter_ptr )
         return false;
     }
 
-    if( const shared_ptr_fast<monster> existing_mon_ptr = find( critter.bub_pos() ) ) {
+    if( const auto existing_mon_ptr = find( critter.abs_pos() ) ) {
         // We can spawn stuff on hallucinations, but we need to kill them first
         if( existing_mon_ptr->is_hallucination() ) {
             existing_mon_ptr->die( nullptr );
@@ -85,8 +94,9 @@ bool Creature_tracker::add( const shared_ptr_fast<monster> &critter_ptr )
         return false;
     }
 
+    critter.spawn_order = next_spawn_order_++;
     monsters_list.emplace_back( critter_ptr );
-    monsters_by_location[critter.bub_pos()] = critter_ptr;
+    monsters_by_location[critter.abs_pos()] = critter_ptr;
     add_to_faction_map( critter_ptr );
     return true;
 }
@@ -97,12 +107,9 @@ void Creature_tracker::add_to_faction_map( const shared_ptr_fast<monster> &critt
     monster &critter = *critter_ptr;
 
     // Only 1 faction per mon at the moment.
-    if( critter.friendly == 0 ) {
-        monster_faction_map_[ critter.faction ].insert( critter_ptr );
-    } else {
-        static const mfaction_str_id playerfaction( "player" );
-        monster_faction_map_[ playerfaction ].insert( critter_ptr );
-    }
+    static const auto playerfaction = mfaction_str_id( "player" );
+    const auto faction = critter.friendly == 0 ? critter.faction : mfaction_id( playerfaction );
+    monster_faction_map_[faction].emplace( critter.spawn_order, critter_ptr );
 }
 
 void Creature_tracker::update_faction( const monster &critter )
@@ -119,18 +126,23 @@ void Creature_tracker::update_faction( const monster &critter )
 
     // remove existing entry from monster_faction_map.
     // it's just a weak ptr, the shared_ptr is still valid through monsters_list.
-    for( auto &pair : monster_faction_map_ ) {
-        auto &faction_monster_set = pair.second;
-        const auto fac_iter = faction_monster_set.find( *critter_ptr );
-        if( fac_iter != faction_monster_set.end() ) {
-            faction_monster_set.erase( fac_iter );
-            break;
-        }
-    }
+    remove_from_faction_map( critter );
 
     // finally, rely on existing logic to re-add critter to the appropriate faction
     // in the monster_faction_map
     add_to_faction_map( *critter_ptr );
+}
+
+auto Creature_tracker::remove_from_faction_map( const monster &critter ) -> void
+{
+    // The faction of `critter` can have changed since it was added, so look in every faction.
+    for( auto &members : monster_faction_map_ | std::views::values ) {
+        const auto member = members.find( critter.spawn_order );
+        if( member != members.end() && member->second.lock().get() == &critter ) {
+            members.erase( member );
+            return;
+        }
+    }
 }
 
 size_t Creature_tracker::size() const
@@ -138,7 +150,7 @@ size_t Creature_tracker::size() const
     return monsters_list.size();
 }
 
-bool Creature_tracker::update_pos( const monster &critter, const tripoint_bub_ms &new_pos )
+auto Creature_tracker::update_pos( const monster &critter, const tripoint_abs_ms &new_pos ) -> bool
 {
     if( critter.is_dead() ) {
         // find ignores dead critters anyway, changing their position in the
@@ -147,7 +159,7 @@ bool Creature_tracker::update_pos( const monster &critter, const tripoint_bub_ms
         return true;
     }
 
-    if( const shared_ptr_fast<monster> new_critter_ptr = find( new_pos ) ) {
+    if( const auto new_critter_ptr = find( new_pos ) ) {
         auto &othermon = *new_critter_ptr;
         if( othermon.is_hallucination() ) {
             othermon.die( nullptr );
@@ -164,11 +176,11 @@ bool Creature_tracker::update_pos( const monster &critter, const tripoint_bub_ms
         return ptr.get() == &critter;
     } );
     if( iter != monsters_list.end() ) {
-        monsters_by_location.erase( critter.bub_pos() );
+        monsters_by_location.erase( critter.abs_pos() );
         monsters_by_location[new_pos] = *iter;
         return true;
     } else {
-        const auto &old_pos = critter.bub_pos();
+        const auto old_pos = critter.abs_pos();
         // We're changing the x/y/z coordinates of a zombie that hasn't been added
         // to the game yet. `add` will update monsters_by_location for us.
         debugmsg( "update_zombie_pos: no %s at %d,%d,%d (moving to %d,%d,%d)",
@@ -182,7 +194,7 @@ bool Creature_tracker::update_pos( const monster &critter, const tripoint_bub_ms
 
 void Creature_tracker::remove_from_location_map( const monster &critter )
 {
-    const auto pos_iter = monsters_by_location.find( critter.bub_pos() );
+    const auto pos_iter = monsters_by_location.find( critter.abs_pos() );
     if( pos_iter != monsters_by_location.end() && pos_iter->second.get() == &critter ) {
         monsters_by_location.erase( pos_iter );
         return;
@@ -210,18 +222,19 @@ void Creature_tracker::remove( const monster &critter )
         return;
     }
 
-    for( auto &pair : monster_faction_map_ ) {
-        const auto fac_iter = pair.second.find( *iter );
-        if( fac_iter != pair.second.end() ) {
-            // Need to do this manually because the shared pointer containing critter is kept valid
-            // within removed_ and so the weak pointer in monster_faction_map_ is also valid.
-            pair.second.erase( fac_iter );
-            break;
-        }
-    }
+    // Need to do this manually because the shared pointer containing critter is kept valid
+    // within removed_ and so the weak pointer in monster_faction_map_ is also valid.
+    remove_from_faction_map( critter );
     remove_from_location_map( critter );
     removed_.push_back( *iter );
     monsters_list.erase( iter );
+}
+
+void Creature_tracker::adopt_removed( Creature_tracker &other )
+{
+    std::ranges::move( other.monsters_list, std::back_inserter( removed_ ) );
+    std::ranges::move( other.removed_, std::back_inserter( removed_ ) );
+    other.clear();
 }
 
 void Creature_tracker::clear()
@@ -230,6 +243,7 @@ void Creature_tracker::clear()
     monsters_by_location.clear();
     monster_faction_map_.clear();
     removed_.clear();
+    next_spawn_order_ = 0;
 }
 
 void Creature_tracker::rebuild_cache()
@@ -237,20 +251,24 @@ void Creature_tracker::rebuild_cache()
     monsters_by_location.clear();
     monster_faction_map_.clear();
     for( const shared_ptr_fast<monster> &mon_ptr : monsters_list ) {
-        monsters_by_location[mon_ptr->bub_pos()] = mon_ptr;
-        add_to_faction_map( mon_ptr );
+        if( !mon_ptr ) {
+            debugmsg( "Monster stored in creature cache was invalid." );
+        } else {
+            monsters_by_location[mon_ptr->abs_pos()] = mon_ptr;
+            add_to_faction_map( mon_ptr );
+        }
     }
 }
 
 void Creature_tracker::swap_positions( monster &first, monster &second )
 {
-    if( first.bub_pos() == second.bub_pos() ) {
+    if( first.abs_pos() == second.abs_pos() ) {
         return;
     }
 
     // Either of them may be invalid!
-    const auto first_iter = monsters_by_location.find( first.bub_pos() );
-    const auto second_iter = monsters_by_location.find( second.bub_pos() );
+    const auto first_iter = monsters_by_location.find( first.abs_pos() );
+    const auto second_iter = monsters_by_location.find( second.abs_pos() );
     // implied: first_iter != second_iter
 
     shared_ptr_fast<monster> first_ptr;
@@ -272,10 +290,10 @@ void Creature_tracker::swap_positions( monster &first, monster &second )
 
     // If the pointers have been taken out of the list, put them back in.
     if( first_ptr ) {
-        monsters_by_location[first.bub_pos()] = first_ptr;
+        monsters_by_location[first.abs_pos()] = first_ptr;
     }
     if( second_ptr ) {
-        monsters_by_location[second.bub_pos()] = second_ptr;
+        monsters_by_location[second.abs_pos()] = second_ptr;
     }
 }
 
@@ -305,16 +323,23 @@ bool Creature_tracker::kill_marked_for_death()
 
 void Creature_tracker::remove_dead()
 {
+    // Queued explosions must not keep raw source pointers to destroyed monsters.
+    auto &explosions = explosion_handler::get_explosion_queue();
     // Can't use game::all_monsters() as it would not contain *dead* monsters.
     for( auto iter = monsters_list.begin(); iter != monsters_list.end(); ) {
         const monster &critter = **iter;
         if( critter.is_dead() ) {
+            explosions.invalidate_source( &critter );
             remove_from_location_map( critter );
+            remove_from_faction_map( critter );
             iter = monsters_list.erase( iter );
         } else {
             ++iter;
         }
     }
 
+    for( const auto &mon_ptr : removed_ ) {
+        explosions.invalidate_source( mon_ptr.get() );
+    }
     removed_.clear();
 }

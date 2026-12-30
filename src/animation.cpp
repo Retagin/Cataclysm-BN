@@ -6,22 +6,25 @@
 #include "coordinates.h"
 #include "cursesdef.h"
 #include "enums.h"
-#include "game_constants.h"
 #include "game.h"
-#include "line.h"
-#include "map.h"
+#include "game_constants.h"
+#include "math/line.h"
+#include "map/map.h"
+#include "map/mapdata.h"
+#include "map_memory.h"
 #include "monster.h"
 #include "mtype.h"
 #include "options.h"
 #include "output.h"
-#include "point.h"
+#include "math/point.h"
 #include "popup.h"
-#include "posix_time.h"
+#include "utils/posix_time.h"
 #include "ranged.h"
 #include "translations.h"
+#include "travel/travel_destination.h"
 #include "type_id.h"
 #include "ui_manager.h"
-#include "weather.h"
+#include "weather/weather.h"
 
 #if defined(TILES)
 #include <memory>
@@ -40,6 +43,17 @@
 
 namespace
 {
+
+auto has_memorized_terrain_at( avatar &you, map &/*here*/, const tripoint_bub_ms &target ) -> bool
+{
+    if( !you.should_show_map_memory() ) {
+        return false;
+    }
+
+    const auto abs_target = bub_to_abs( target );
+    return ter_str_id( you.get_terrain_tile( abs_target ).tile ).is_valid() ||
+           ter_str_id( you.get_memorized_tile( abs_target ).tile ).is_valid();
+}
 
 class basic_animation
 {
@@ -543,6 +557,8 @@ void game::draw_bullet( const tripoint_bub_ms &t, const int i,
                         const std::vector<tripoint_bub_ms> &trajectory, const char bullet,
                         const std::string &custom_sprite )
 {
+    refresh_player_visibility_cache_if_needed();
+
     if( !use_tiles ) {
         draw_bullet_curses( m, t, bullet, nullptr );
         return;
@@ -568,6 +584,7 @@ void game::draw_bullet( const tripoint_bub_ms &t, const int i,
                         const std::vector<tripoint_bub_ms> &trajectory,
                         const char bullet, const std::string & )
 {
+    refresh_player_visibility_cache_if_needed();
     draw_bullet_curses( m, t, bullet, &trajectory[i] );
 }
 #endif
@@ -667,6 +684,8 @@ void draw_bullet_trajectories( const draw_bullet_trajectories_options &options )
         return;
     }
 
+    g->refresh_player_visibility_cache_if_needed();
+
 #if !defined( TILES )
     draw_bullet_trajectories_curses( *g, options );
     return;
@@ -745,7 +764,9 @@ void hit_animation( const avatar &u, const tripoint_bub_ms &center, nc_color cCo
         ui_manager::redraw();
         inp_mngr.set_timeout( get_option<int>( "ANIMATION_DELAY" ) );
         // Skip input (if any), because holding down a key with nanosleep can get yourself killed
-        inp_mngr.get_input_event();
+        // Tiles with a tileset does not come here. Read the client directly, so that a replay does
+        // not record this read.
+        inp_mngr.read_input_event();
         inp_mngr.reset_timeout();
     }
 }
@@ -772,7 +793,8 @@ void game::draw_hit_mon( const tripoint_bub_ms &p, const monster &m, const bool 
     }
 
     shared_ptr_fast<draw_callback_t> hit_cb = make_shared_fast<draw_callback_t>( [&]() {
-        tilecontext->init_draw_hit( p, m.type->id.str() );
+        tilecontext->init_draw_hit( p,
+                                    tilecontext->sprite_override_tile( m ).value_or( m.type->id.str() ) );
     } );
     add_draw_callback( hit_cb );
 
@@ -817,7 +839,7 @@ void game::draw_hit_player( const Character &p, const int dam )
                               : p.male ? npc_male : npc_female;
 
     shared_ptr_fast<draw_callback_t> hit_cb = make_shared_fast<draw_callback_t>( [&]() {
-        tilecontext->init_draw_hit( p.bub_pos(), type );
+        tilecontext->init_draw_hit( p.bub_pos(), tilecontext->sprite_override_tile( p ).value_or( type ) );
     } );
     add_draw_callback( hit_cb );
 
@@ -864,7 +886,8 @@ void draw_line_curses( game &g, const tripoint_bub_ms &center,
 void game::draw_line( const tripoint_bub_ms &p, const tripoint_bub_ms &center,
                       const std::vector<tripoint_bub_ms> &points, bool noreveal )
 {
-    if( !u.sees( p ) ) {
+    if( !noreveal && !avatar_knows_travel_destination( u, p ) &&
+        !has_memorized_terrain_at( u, get_map(), p ) ) {
         return;
     }
 
@@ -879,7 +902,8 @@ void game::draw_line( const tripoint_bub_ms &p, const tripoint_bub_ms &center,
 void game::draw_line( const tripoint_bub_ms &p, const tripoint_bub_ms &center,
                       const std::vector<tripoint_bub_ms> &points, bool noreveal )
 {
-    if( !u.sees( p ) ) {
+    if( !noreveal && !avatar_knows_travel_destination( u, p ) &&
+        !has_memorized_terrain_at( u, get_map(), p ) ) {
         return;
     }
 
@@ -905,10 +929,19 @@ void draw_line_curses( game &g, const std::vector<tripoint_bub_ms> &points )
 #if defined(TILES)
 void draw_line_of( const draw_sprite_line_options &options )
 {
+    g->refresh_player_visibility_cache_if_needed();
+
     if( !use_tiles ) {
         draw_line_curses( *g, options.points );
         return;
     }
+
+    // TODO: This code was added to prevent a crash during projectile tests. Why didn't it crash before?
+    // Please fix.
+    if( test_mode || !tilecontext ) {
+        return;
+    }
+
     std::vector<tripoint_bub_ms> ps;
     std::vector<std::string> ids;
     std::vector<int> rots;

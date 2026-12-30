@@ -1,19 +1,23 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include "coordinates.h"
-#include "detached_ptr.h"
+#include "utils/detached_ptr.h"
 #include "units.h"
 
 class avatar;
 class Character;
+class Creature;
 class item;
 class map;
 class turret_data;
 
 namespace avatar_action
 {
+
+using melee_action_callback = std::function < auto() -> void >;
 
 /** Eat food or fuel  'E' (or 'a') */
 void eat( avatar &you );
@@ -36,7 +40,11 @@ bool ramp_move( avatar &you, map &m, const tripoint_bub_ms &dest );
 /** Handles swimming by the player. Called by avatar_action::move(). */
 void swim( map &m, avatar &you, const tripoint_bub_ms &p );
 
-void autoattack( avatar &you, map &m );
+auto handle_melee_action( const melee_action_callback &callback ) -> void;
+auto melee_attack_while_handling_manual_combat_mode( avatar &you, Creature &target ) -> void;
+auto autoattack( avatar &you, map &m ) -> void;
+auto toggle_manual_combat_mode() -> void;
+auto is_manual_combat_mode() -> bool;
 
 void mend( avatar &you, item *loc );
 
@@ -85,7 +93,8 @@ bool will_fire_turret( avatar &you, const turret_data &turret );
 bool can_fire_turret( avatar &you, const map &m, const turret_data &turret );
 
 /** Checks if the wielded weapon is a gun and can be fired then starts interactive aiming */
-void fire_wielded_weapon( avatar &you );
+void fire_wielded_weapon( avatar &you,
+                          std::optional<tripoint_bub_ms> initial_target = std::nullopt );
 
 /** Designates worn gun and starts interactive aiming */
 void fire_ranged_gear( avatar &you, item *gun );
@@ -111,4 +120,3 @@ void plthrow( avatar &you, item *loc,
 // Use item; also tries E,R,W  'a'
 void use_item( avatar &you, item *loc = nullptr );
 } // namespace avatar_action
-

@@ -8,12 +8,14 @@
 #include <vector>
 
 #include "color.h"
-#include "magic.h"
+#include "explosion.h"
+#include "magic/magic.h"
 #include "translations.h"
 #include "type_id.h"
 #include "units.h"
 #include "catalua_type_operators.h"
 
+class lua_itrap_actor;
 class Character;
 class Creature;
 class JsonObject;
@@ -62,6 +64,7 @@ bool map_regen( const tripoint_bub_ms &p, Creature *c, item *i );
 bool drain( const tripoint_bub_ms &p, Creature *c, item *i );
 bool snake( const tripoint_bub_ms &p, Creature *c, item *i );
 bool cast_spell( const tripoint_bub_ms &p, Creature *critter, item * );
+bool lua( const tripoint_bub_ms &p, Creature *target, item *trap );
 } // namespace trapfunc
 
 struct vehicle_handle_trap_data {
@@ -71,7 +74,7 @@ struct vehicle_handle_trap_data {
     int chance = 100;
     int damage = 0;
     int shrapnel = 0;
-    int sound_volume = 0;
+    units::sound sound_volume = 0_dB;
     translation sound;
     std::string sound_type;
     std::string sound_variant;
@@ -105,6 +108,8 @@ struct trap {
         // a valid overmap id, for map_regen action traps
         std::string map_regen;
         trap_function act;
+        // Need this so checks can be properly checked
+        std::string act_string;
         std::string name_;
         /**
          * If an item with this weight or more is thrown onto the trap, it triggers.
@@ -119,16 +124,23 @@ struct trap {
         // data required for trapfunc::spell()
         fake_spell spell_data;
         int comfort = 0;
-        int floor_bedding_warmth = 0;
+        units::temperature_delta floor_bedding_warmth = 0_c_delta;
     public:
         std::string looks_like;
         vehicle_handle_trap_data vehicle_data;
+        explosion_data explosion;
         std::string name() const;
         /**
          * There are special always invisible traps. See player::search_surroundings
          */
         bool is_always_invisible() const {
             return always_invisible;
+        }
+        /**
+         * Public getter for private \ref funnel_radius_mm
+         */
+        int get_funnel_radius_mm() const {
+            return funnel_radius_mm;
         }
         /**
          * How easy it is to spot the trap. Smaller values means it's easier to spot.
@@ -245,11 +257,6 @@ struct trap {
          * Those functions are used by the @ref DynamicDataLoader, see there.
          */
         /**
-         * Loads the trap and adds it to the trapmap, and the traplist.
-         * @throw JsonError if the json is invalid as usual.
-         */
-        static void load_trap( const JsonObject &jo, const std::string &src );
-        /**
          * Releases the loaded trap objects in trapmap and traplist.
          */
         static void reset();
@@ -258,11 +265,19 @@ struct trap {
          * It also sets the trap ids of the terrain types that have build-in traps.
          * Must be called after all traps have been loaded.
          */
-        static void finalize();
-        /**
-         * Checks internal consistency (reference to other things like item ids etc.)
-         */
-        static void check_consistency();
+        static void finalize_all();
+        void finalize();
+        void check() const;
+
+        const std::map<trap_id, std::unique_ptr<lua_itrap_actor>> &get_itrap_callbacks();
+
+        static void resolve_lua_callbacks( const std::map<std::string, std::unique_ptr<lua_itrap_actor>>
+                                           &actors );
+
+        /** Lua callback actor (non-owning, owned by catalua.cpp static maps).
+         *  Mutable because it is wired post-construction through const factory references. */
+        mutable const lua_itrap_actor *lua_callbacks = nullptr;
+
         /*@}*/
         static size_t count();
 
@@ -314,5 +329,3 @@ tr_hum,
 tr_shadow,
 tr_drain,
 tr_snake;
-
-

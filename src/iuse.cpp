@@ -1,4 +1,118 @@
 #include "iuse.h"
+#include "item/book_scanning.h"
+
+#include "action.h"
+#include "addiction.h"
+#include "action_time_scale.h"
+#include "active_tile_data_def.h"
+#include "activity_actor.h"
+#include "activity_actor_definitions.h"
+#include "animation.h"
+#include "artifact.h"
+#include "avatar.h"
+#include "avatar_action.h"
+#include "avatar_functions.h"
+#include "bionics.h"
+#include "game/bodypart.h"
+#include "calendar.h"
+#include "cata_utility.h"
+#include "character.h"
+#include "character_functions.h"
+#include "character_martial_arts.h"
+#include "color.h"
+#include "coordinates.h"
+#include "crafting.h"
+#include "creature.h"
+#include "game/damage.h"
+#include "debug.h"
+#include "item/digital_media.h"
+#include "item/digital_recipes.h"
+#include "game/photo_morale.h"
+#include "distribution_grid.h"
+#include "effect.h" // for weed_msg
+#include "enums.h"
+#include "event/event.h"
+#include "event/event_bus.h"
+#include "explosion.h"
+#include "flag.h"
+#include "flat_set.h"
+#include "fluid_grid.h"
+#include "fstream_utils.h"
+#include "fungal_effects.h"
+#include "game.h"
+#include "game/monster_food_lure.h"
+#include "game_constants.h"
+#include "game_inventory.h"
+#include "handle_liquid.h"
+#include "item/harvest.h"
+#include "iexamine.h"
+#include "int_id.h"
+#include "inventory.h"
+#include "item.h"
+#include "item_contents.h"
+#include "item/iteminfo_query.h"
+#include "itype.h"
+#include "iuse_actor.h" // For firestarter
+#include "json.h"
+#include "math/line.h"
+#include "locations.h"
+#include "map/field.h"
+#include "map/field_type.h"
+#include "map/map.h"
+#include "map/map_selector.h"
+#include "map/mapdata.h"
+#include "map_iterator.h"
+#include "martialarts.h"
+#include "event/memorial_logger.h"
+#include "memory_fast.h"
+#include "messages.h"
+#include "monattack.h"
+#include "mongroup.h"
+#include "monster.h"
+#include "morale_types.h"
+#include "mtype.h"
+#include "mutation.h"
+#include "npc.h"
+#include "options.h"
+#include "output.h"
+#include "overmap/omdata.h"
+#include "overmap/overmap.h"
+#include "overmap/overmapbuffer.h"
+#include "pimpl.h"
+#include "player.h"
+#include "player_activity.h"
+#include "pldata.h"
+#include "math/point.h"
+#include "recipe.h"
+#include "craft/recipe_dictionary.h"
+#include "requirements.h"
+#include "ret_val.h"
+#include "rng.h"
+#include "skill.h"
+#include "sounds.h"
+#include "speech.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
+#include "string_input_popup.h"
+#include "utils/string_utils.h"
+#include "teleport.h"
+#include "text_snippets.h"
+#include "timed_event.h"
+#include "translations.h"
+#include "trap.h"
+#include "type_id.h"
+#include "ui.h"
+#include "units/units_utility.h"
+#include "value_ptr.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vehicle_selector.h"
+#include "vehicle/vpart_position.h"
+#include "vehicle/vpart_range.h"
+#include "visitable.h"
+#include "weather/weather.h"
+#include "weather/weather_gen.h"
 
 #include <algorithm>
 #include <array>
@@ -20,113 +134,6 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-
-#include "action.h"
-#include "activity_actor.h"
-#include "activity_actor_definitions.h"
-#include "active_tile_data_def.h"
-#include "animation.h"
-#include "artifact.h"
-#include "avatar.h"
-#include "avatar_action.h"
-#include "avatar_functions.h"
-#include "bionics.h"
-#include "bodypart.h"
-#include "calendar.h"
-#include "cata_utility.h"
-#include "character.h"
-#include "character_functions.h"
-#include "character_martial_arts.h"
-#include "color.h"
-#include "coordinates.h"
-#include "crafting.h"
-#include "creature.h"
-#include "damage.h"
-#include "debug.h"
-#include "distribution_grid.h"
-#include "effect.h" // for weed_msg
-#include "enums.h"
-#include "event.h"
-#include "event_bus.h"
-#include "explosion.h"
-#include "field.h"
-#include "field_type.h"
-#include "flag.h"
-#include "fstream_utils.h"
-#include "flat_set.h"
-#include "fungal_effects.h"
-#include "game.h"
-#include "game_constants.h"
-#include "game_inventory.h"
-#include "handle_liquid.h"
-#include "harvest.h"
-#include "iexamine.h"
-#include "int_id.h"
-#include "inventory.h"
-#include "item.h"
-#include "item_contents.h"
-#include "iteminfo_query.h"
-#include "itype.h"
-#include "iuse_actor.h" // For firestarter
-#include "json.h"
-#include "line.h"
-#include "locations.h"
-#include "map.h"
-#include "map_iterator.h"
-#include "map_selector.h"
-#include "mapdata.h"
-#include "martialarts.h"
-#include "memorial_logger.h"
-#include "memory_fast.h"
-#include "messages.h"
-#include "monattack.h"
-#include "mongroup.h"
-#include "monster.h"
-#include "fluid_grid.h"
-#include "morale_types.h"
-#include "mtype.h"
-#include "mutation.h"
-#include "npc.h"
-#include "omdata.h"
-#include "options.h"
-#include "output.h"
-#include "overmap.h"
-#include "overmapbuffer.h"
-#include "pimpl.h"
-#include "player.h"
-#include "player_activity.h"
-#include "pldata.h"
-#include "point.h"
-#include "recipe.h"
-#include "recipe_dictionary.h"
-#include "requirements.h"
-#include "ret_val.h"
-#include "rng.h"
-#include "sounds.h"
-#include "speech.h"
-#include "string_formatter.h"
-#include "string_id.h"
-#include "string_input_popup.h"
-#include "string_utils.h"
-#include "teleport.h"
-#include "text_snippets.h"
-#include "timed_event.h"
-#include "translations.h"
-#include "trap.h"
-#include "type_id.h"
-#include "ui.h"
-#include "units_utility.h"
-#include "value_ptr.h"
-#include "veh_type.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vehicle_selector.h"
-#include "visitable.h"
-#include "skill.h"
-#include "vpart_position.h"
-#include "vpart_range.h"
-#include "weather.h"
-#include "weather_gen.h"
 
 static const activity_id ACT_BURROW( "ACT_BURROW" );
 static const activity_id ACT_CHOP_LOGS( "ACT_CHOP_LOGS" );
@@ -195,6 +202,7 @@ static const efftype_id effect_music( "music" );
 static const efftype_id effect_onfire( "onfire" );
 static const efftype_id effect_paincysts( "paincysts" );
 static const efftype_id effect_pet( "pet" );
+static const efftype_id effect_pet_bonded( "pet_bonded" );
 static const efftype_id effect_poison( "poison" );
 static const efftype_id effect_ridden( "ridden" );
 static const efftype_id effect_riding( "riding" );
@@ -236,6 +244,7 @@ static const itype_id itype_arrow_flamming( "arrow_flamming" );
 static const itype_id itype_battery( "battery" );
 static const itype_id itype_barometer( "barometer" );
 static const itype_id itype_c4armed( "c4armed" );
+static const itype_id itype_c4_breaching_armed( "c4_breaching_armed" );
 static const itype_id itype_canister_empty( "canister_empty" );
 static const itype_id itype_cig( "cig" );
 static const itype_id itype_cigar( "cigar" );
@@ -255,8 +264,6 @@ static const itype_id itype_joint( "joint" );
 static const itype_id itype_log( "log" );
 static const itype_id itype_mask_h20survivor_on( "mask_h20survivor_on" );
 static const itype_id itype_mininuke_act( "mininuke_act" );
-static const itype_id itype_mobile_memory_card( "mobile_memory_card" );
-static const itype_id itype_mobile_memory_card_used( "mobile_memory_card_used" );
 static const itype_id itype_mp3( "mp3" );
 static const itype_id itype_mp3_on( "mp3_on" );
 static const itype_id itype_multi_cooker( "multi_cooker" );
@@ -298,7 +305,6 @@ static const trait_id trait_ACIDBLOOD( "ACIDBLOOD" );
 static const trait_id trait_ACIDPROOF( "ACIDPROOF" );
 static const trait_id trait_ALCMET( "ALCMET" );
 static const trait_id trait_CHLOROMORPH( "CHLOROMORPH" );
-static const trait_id trait_EATDEAD( "EATDEAD" );
 static const trait_id trait_GILLS( "GILLS" );
 static const trait_id trait_GILLS_CEPH( "GILLS_CEPH" );
 static const trait_id trait_HYPEROPIC( "HYPEROPIC" );
@@ -323,6 +329,7 @@ static const trait_id trait_THRESH_PLANT( "THRESH_PLANT" );
 static const trait_id trait_TOLERANCE( "TOLERANCE" );
 static const trait_id trait_URSINE_EYE( "URSINE_EYE" );
 static const trait_id trait_WAYFARER( "WAYFARER" );
+static const trait_id trait_WAYFARER_SELF( "WAYFARER_SELF" );
 
 static const quality_id qual_AXE( "AXE" );
 static const quality_id qual_DIG( "DIG" );
@@ -351,7 +358,6 @@ static const mtype_id mon_spore( "mon_spore" );
 static const mtype_id mon_vortex( "mon_vortex" );
 static const mtype_id mon_wasp( "mon_wasp" );
 
-static const bionic_id bio_digestion( "bio_digestion" );
 static const bionic_id bio_eye_optic( "bio_eye_optic" );
 static const bionic_id bio_shock( "bio_shock" );
 
@@ -364,7 +370,10 @@ static const std::string flag_PLOWABLE( "PLOWABLE" );
 // how many characters per turn of radio
 static constexpr int RADIO_PER_TURN = 25;
 
-#include "iuse_software.h"
+static const enchantment_flag_id ench_flag_EAT_DEAD( "EAT_DEAD" );
+
+#include "game/iuse_software.h"
+#include "utils/success_chance.h"
 
 
 struct object_names_collection;
@@ -391,7 +400,7 @@ struct extended_photo_def : public JsonDeserializer, public JsonSerializer {
     }
 };
 
-static std::vector<std::string> describe_character( Character *guy );
+static std::vector<std::string> describe_character( Character *you );
 static void item_save_monsters( player &p, item &it, const std::vector<monster *> &monster_vec,
                                 int photo_quality );
 static bool show_photo_selection( player &p, item &it, const std::string &var_name );
@@ -762,7 +771,7 @@ int iuse::antiasthmatic( player *p, item *it, bool, const tripoint_bub_ms & )
 
 int iuse::poison( player *p, item *it, bool, const tripoint_bub_ms & )
 {
-    if( ( p->has_trait( trait_EATDEAD ) ) ) {
+    if( p->has_enchantment_flag( ench_flag_EAT_DEAD ) ) {
         return it->type->charges_to_use();
     }
 
@@ -943,7 +952,7 @@ int iuse::blech( player *p, item *it, bool, const tripoint_bub_ms & )
 
 int iuse::blech_because_unclean( player *p, item *it, bool, const tripoint_bub_ms & )
 {
-    if( !p->is_npc()  && !p->has_bionic( bio_digestion ) ) {
+    if( !p->is_npc()  && !p->has_enchantment_flag( enchantment_flag_id( "CONSUME_UNCLEAN" ) ) ) {
         if( it->made_of( LIQUID ) ) {
             if( !p->query_yn( _( "This looks unclean, sure you want to drink it?" ) ) ) {
                 return 0;
@@ -1173,8 +1182,8 @@ static void spawn_spores( const player &p )
 
 static void marloss_common( player &p, item &it, const trait_id &current_color )
 {
-    static const std::map<trait_id, add_type> mycus_colors = {{
-            { trait_MARLOSS_BLUE, add_type::MARLOSS_B }, { trait_MARLOSS_YELLOW, add_type::MARLOSS_Y }, { trait_MARLOSS, add_type::MARLOSS_R }
+    static const std::map<trait_id, addiction_type_id> mycus_colors = {{
+            { trait_MARLOSS_BLUE, addiction_id_from_legacy( add_type::MARLOSS_B ) }, { trait_MARLOSS_YELLOW, addiction_id_from_legacy( add_type::MARLOSS_Y ) }, { trait_MARLOSS, addiction_id_from_legacy( add_type::MARLOSS_R ) }
         }
     };
 
@@ -1183,7 +1192,7 @@ static void marloss_common( player &p, item &it, const trait_id &current_color )
                              _( "As you eat the %s, you have a near-religious experience, feeling at one with your surroundings…" ),
                              it.tname() );
         p.add_morale( MORALE_MARLOSS, 100, 1000 );
-        for( const std::pair<const trait_id, add_type> &pr : mycus_colors ) {
+        for( const std::pair<const trait_id, addiction_type_id> &pr : mycus_colors ) {
             if( pr.first != current_color ) {
                 p.add_addiction( pr.second, 50 );
             }
@@ -1195,7 +1204,7 @@ static void marloss_common( player &p, item &it, const trait_id &current_color )
     }
 
     int marloss_count = std::count_if( mycus_colors.begin(), mycus_colors.end(),
-    [&p]( const std::pair<trait_id, add_type> &pr ) {
+    [&p]( const std::pair<trait_id, addiction_type_id> &pr ) {
         return p.has_trait( pr.first );
     } );
 
@@ -1247,7 +1256,7 @@ static void marloss_common( player &p, item &it, const trait_id &current_color )
         /** @EFFECT_INT slightly reduces sleep duration when eating mycus+goo */
         p.fall_asleep( 10_hours - p.int_cur *
                        1_minutes ); // Hope you were eating someplace safe.  Mycus v. Goo in your guts is no joke.
-        for( const std::pair<const trait_id, add_type> &pr : mycus_colors ) {
+        for( const std::pair<const trait_id, addiction_type_id> &pr : mycus_colors ) {
             p.unset_mutation( pr.first );
             p.rem_addiction( pr.second );
         }
@@ -1258,7 +1267,7 @@ static void marloss_common( player &p, item &it, const trait_id &current_color )
                              _( "You feel a familiar warmth, but suddenly it surges into painful burning as you convulse and collapse to the ground…" ) );
         /** @EFFECT_INT reduces sleep duration when eating wrong color marloss */
         p.fall_asleep( 40_minutes - 1_minutes * p.int_cur / 2 );
-        for( const std::pair<const trait_id, add_type> &pr : mycus_colors ) {
+        for( const std::pair<const trait_id, addiction_type_id> &pr : mycus_colors ) {
             p.unset_mutation( pr.first );
             p.rem_addiction( pr.second );
         }
@@ -1275,7 +1284,7 @@ static void marloss_common( player &p, item &it, const trait_id &current_color )
         p.add_msg_if_player( _( "You feel a strange warmth spreading throughout your body…" ) );
         p.set_mutation( current_color );
         // Give us addictions to the other two colors, but cure one for current color
-        for( const std::pair<const trait_id, add_type> &pr : mycus_colors ) {
+        for( const std::pair<const trait_id, addiction_type_id> &pr : mycus_colors ) {
             if( pr.first == current_color ) {
                 p.rem_addiction( pr.second );
             } else {
@@ -1411,9 +1420,9 @@ int iuse::mycus( player *p, item *it, bool t, const tripoint_bub_ms &pos )
         for( const tripoint_bub_ms &nearby_pos : g->m.points_in_radius( p->bub_pos(), 3 ) ) {
             fe.marlossify( nearby_pos );
         }
-        p->rem_addiction( add_type::MARLOSS_R );
-        p->rem_addiction( add_type::MARLOSS_B );
-        p->rem_addiction( add_type::MARLOSS_Y );
+        p->rem_addiction( addiction_id_from_legacy( add_type::MARLOSS_R ) );
+        p->rem_addiction( addiction_id_from_legacy( add_type::MARLOSS_B ) );
+        p->rem_addiction( addiction_id_from_legacy( add_type::MARLOSS_Y ) );
     } else if( p->has_trait( trait_THRESH_MYCUS ) &&
                !p->has_trait( trait_M_DEPENDENT ) ) { // OK, now set the hook.
         if( !one_in( 3 ) ) {
@@ -1501,18 +1510,8 @@ int iuse::petfood( player *p, item *it, bool, const tripoint_bub_ms & )
             return 0;
         }
 
-        //check to see if the item has a petfood data entry deterimine if the item can be fed to a bet
-        bool can_feed = false;
         const pet_food_data &petfood = mon.type->petfood;
-        const std::set<std::string> &itemfood = it->get_comestible()->petfood;
-        if( !petfood.food.empty() ) {
-            for( const std::string &food : petfood.food ) {
-                if( itemfood.contains( food ) ) {
-                    can_feed = true;
-                    break;
-                }
-            }
-        }
+        auto can_feed = food_lure::matches_pet_food( *mon.type, *it );
 
         //if the item cannot be fed, give a message to the player and return
         if( !can_feed ) {
@@ -1534,6 +1533,12 @@ int iuse::petfood( player *p, item *it, bool, const tripoint_bub_ms & )
                                       mon.type->nname() );
                 return 0;
             }
+        }
+
+        if( !petfood.tame_skill_requirement_met( *p ) ) {
+            p->add_msg_if_player( _( "You are not skilled enough to tame the %s (requires %s %d)." ),
+                                  mon.get_name(), petfood.tame_skill->name(), petfood.tame_min_skill );
+            return 0;
         }
 
         if( mon.type->id == mon_dog_thing ) {
@@ -1562,7 +1567,7 @@ int iuse::petfood( player *p, item *it, bool, const tripoint_bub_ms & )
             p->add_msg_if_player( _( petfood.feed ), mon.get_name() );
         }
 
-        mon.make_pet();
+        mon.make_pet( *p->as_character() );
 
         // Apply well_fed effect to improve monster productivity
         // This effect increases reproduction rate, milk production, growth speed, and HP recovery
@@ -1581,6 +1586,7 @@ int iuse::petfood( player *p, item *it, bool, const tripoint_bub_ms & )
         }
 
         p->consume_charges( *it, 1 );
+        mon.on_pet_bonding( p->as_character() );
         return 0;
     }
 
@@ -1696,10 +1702,9 @@ int iuse::remove_all_mods( player *p, item *, bool, const tripoint_bub_ms & )
 int iuse::good_fishing_spot( const tripoint_bub_ms &pos )
 {
     int fishable_locations = g->get_fishable_locations( 60, pos ).size();
-    map &here = get_map();
     const oter_id &cur_omt =
         get_overmapbuffer( get_map().get_bound_dimension() ).ter( tripoint_abs_omt( project_to<coords::omt>(
-                    here.bub_to_abs( pos ) ) ) );
+                    bub_to_abs( pos ) ) ) );
     std::string om_id = cur_omt.id().c_str();
     if( fishable_locations < 100 && !g->m.has_flag( "CURRENT", pos ) &&
         om_id.find( "river_" ) == std::string::npos && !cur_omt->is_lake() &&
@@ -1780,7 +1785,7 @@ int iuse::fishing_rod( player *p, item *it, bool, const tripoint_bub_ms & )
     p->activity->coord_set.reserve( fishable_locations.size() );
     std::ranges::transform( fishable_locations, std::inserter( p->activity->coord_set,
                             p->activity->coord_set.end() ),
-    []( const tripoint_bub_ms & pnt ) { return g->m.bub_to_abs( pnt ); } );
+    []( const tripoint_bub_ms & pnt ) { return bub_to_abs( pnt ); } );
     return 0;
 }
 
@@ -1821,7 +1826,14 @@ int iuse::fish_trap( player *p, item *it, bool t, const tripoint_bub_ms &pos )
             p->add_msg_if_player( m_info, _( "You can't fish there!" ) );
             return 0;
         }
-        if( good_fishing_spot( pnt ) == 0 ) {
+        const auto spot = good_fishing_spot( pnt );
+        if( spot == 0 ) {
+            return 0;
+        }
+        if( success_chance::fish_trap( { .spot = spot, .bait = it->charges, .survival = p->get_skill_level( skill_survival ) } )
+            < 0 &&
+            !query_yn(
+                _( "With your survival skill and this much bait, you will never catch a fish here.  Set it anyway?" ) ) ) {
             return 0;
         }
         it->activate();
@@ -1844,12 +1856,7 @@ int iuse::fish_trap( player *p, item *it, bool t, const tripoint_bub_ms &pos )
             if( !g->m.has_flag( "FISHABLE", pos ) ) {
                 return 0;
             }
-            int fish = good_fishing_spot( pos );
-            int success = -250 + ( good_fishing_spot( pos ) * 15 );
-            const int surv_mod = p->get_skill_level( skill_survival ) + ( fish );
-            for( int i = 0; i < it->charges; i++ ) {
-                success += surv_mod + fish;
-            }
+            const auto success = success_chance::fish_trap( { .spot = good_fishing_spot( pos ), .bait = it->charges, .survival = p->get_skill_level( skill_survival ) } );
 
             it->charges = 0;
 
@@ -2242,63 +2249,60 @@ int iuse::note_bionics( player *p, item *it, bool t, const tripoint_bub_ms &pos 
     }
 
     // Try to minimize the use of has_enough_charges() because it's kind of expensive.
-    bool no_charges = false;
-    for( const tripoint_bub_ms &pt : here.points_in_radius( pos, PICKUP_RANGE ) ) {
-        if( !here.has_items( pt ) || !p->sees( pt ) ) {
+    auto no_charges = false;
+    auto visibility_cache_updated = false;
+    for( const auto corpse : here.get_active_items_in_radius( pos, PICKUP_RANGE,
+            special_item_type::bionic_scannable_corpse ) ) {
+        if( corpse == nullptr || !corpse->is_corpse() ||
+            corpse->get_var( "bionics_scanned_by", -1 ) == p->getID().get_value() ) {
             continue;
         }
-        for( item * const &corpse : here.i_at( pt ) ) {
-            if( !corpse->is_corpse() ||
-                corpse->get_var( "bionics_scanned_by", -1 ) == p->getID().get_value() ) {
-                continue;
-            }
+        const auto pt = corpse->bub_pos();
+        if( !visibility_cache_updated && here.visibility_caches_dirty() ) {
+            here.update_visibility_cache( p->bub_pos().z() );
+            visibility_cache_updated = true;
+        }
+        if( !p->sees( pt ) ) {
+            continue;
+        }
 
-            std::vector<const item *> cbms;
-            for( const item * const &maybe_cbm : corpse->get_components() ) {
-                if( maybe_cbm->is_bionic() ) {
-                    cbms.push_back( maybe_cbm );
-                }
-            }
+        using namespace std::views;
+        namespace ranges = std::ranges;
+        auto cbms = corpse->get_components()
+                    | filter( &item::is_bionic )
+                    | ranges::to<std::vector>();
 
-            int charges = static_cast<int>( cbms.size() );
-            charges -= it->ammo_consume( charges, pos );
-            if( possess && it->has_flag( flag_USE_UPS ) ) {
-                if( p->use_charges_if_avail( itype_UPS, charges ) ) {
-                    charges = 0;
-                }
-            }
-            if( charges ) {
-                p->add_msg_if_player( m_bad, "Your %s doesn't have enough power for the %s", it->tname(),
-                                      corpse->display_name().c_str() );
-                if( !p->has_enough_charges( *it, false ) ) {
-                    no_charges = true;
-                    break;
-                } else {
-                    continue;
-                }
-            }
-
-            corpse->set_var( "bionics_scanned_by", p->getID().get_value() );
-            if( !cbms.empty() ) {
-                corpse->set_flag( flag_CBM_SCANNED );
-                std::string bionics_string =
-                    enumerate_as_string( cbms.begin(), cbms.end(),
-                []( const item * entry ) -> std::string {
-                    return entry->display_name();
-                }, enumeration_conjunction::none );
-                //~ %1 is corpse name, %2 is direction, %3 is bionic name
-                p->add_msg_if_player( m_good, _( "A %1$s located %2$s contains %3$s." ),
-                                      corpse->display_name().c_str(),
-                                      direction_name( direction_from( p->bub_pos(), pt ) ).c_str(),
-                                      bionics_string.c_str()
-                                    );
+        auto charges = std::max( 1, static_cast<int>( cbms.size() ) );
+        charges -= it->ammo_consume( charges, pos );
+        if( possess && it->has_flag( flag_USE_UPS ) ) {
+            if( p->use_charges_if_avail( itype_UPS, charges ) ) {
+                charges = 0;
             }
         }
-        if( no_charges ) {
-            it->revert( p );
-            it->deactivate();
-            return 0;
+        if( charges ) {
+            p->add_msg_if_player( m_bad, _( "Your %s doesn't have enough power for the %s" ), it->tname(),
+                                  corpse->display_name().c_str() );
+            no_charges = true;
+            break;
         }
+
+        corpse->set_var( "bionics_scanned_by", p->getID().get_value() );
+        if( !cbms.empty() ) {
+            corpse->set_flag( flag_CBM_SCANNED );
+            auto bionics_string = enumerate_as_string( cbms.begin(), cbms.end(),
+            []( const auto entry ) { return entry->type_name(); }, enumeration_conjunction::none );
+            //~ %1 is corpse name, %2 is direction, %3 is bionic name
+            p->add_msg_if_player( m_good, _( "A %1$s located %2$s contains %3$s." ),
+                                  corpse->display_name().c_str(),
+                                  direction_name( direction_from( p->bub_pos(), pt ) ).c_str(),
+                                  bionics_string.c_str()
+                                );
+        }
+    }
+    if( no_charges ) {
+        it->revert( p );
+        it->deactivate();
+        return 0;
     }
 
     return 0;
@@ -2541,7 +2545,7 @@ int iuse::makemound( player *p, item *it, bool t, const tripoint_bub_ms & )
     if( g->m.has_flag( flag_PLOWABLE, pnt ) && !g->m.has_flag( flag_PLANT, pnt ) ) {
         p->add_msg_if_player( _( "You start churning up the earth here." ) );
         p->assign_activity( ACT_CHURN, 18000, -1, p->get_item_position( it ) );
-        p->activity->placement = g->m.bub_to_abs( pnt );
+        p->activity->placement = bub_to_abs( pnt );
         return it->type->charges_to_use();
     } else {
         p->add_msg_if_player( _( "You can't churn up this ground." ) );
@@ -2656,7 +2660,7 @@ int iuse::dig( player *p, item *it, bool t, const tripoint_bub_ms & )
             p->add_msg_if_player( m_good,
                                   _( "Exhuming a grave is fun now, where there is no one to object." ) );
             g->u.add_morale( MORALE_GRAVEDIGGER, 25, 50, 2_hours, 1_hours );
-        } else if( !g->u.has_trait( trait_EATDEAD ) &&
+        } else if( !g->u.has_enchantment_flag( ench_flag_EAT_DEAD ) &&
                    !g->u.has_trait( trait_SAPROVORE ) ) {
             p->add_msg_if_player( m_bad, _( "Exhuming this grave is utterly disgusting!" ) );
             g->u.add_morale( MORALE_GRAVEDIGGER, -25, -50, 2_hours, 1_hours );
@@ -2944,7 +2948,7 @@ int iuse::jackhammer( player *p, item *it, bool, const tripoint_bub_ms &pos )
 
     p->assign_activity( ACT_JACKHAMMER, moves );
     p->activity->add_tool( it );
-    p->activity->placement = g->m.bub_to_abs( pnt );
+    p->activity->placement = bub_to_abs( pnt );
     p->add_msg_if_player( _( "You start drilling into the %1$s with your %2$s." ),
                           g->m.tername( pnt ), it->tname() );
 
@@ -2965,7 +2969,7 @@ int iuse::pick_lock( player *p, item *it, bool, const tripoint_bub_ms &pos )
     } else {
         target = pos;
     }
-    if( !target.has_value() ) {
+    if( !target.has_value() || !lockpick_activity_actor::is_pickable( target.value() ) ) {
         return 0;
     }
 
@@ -2983,7 +2987,7 @@ int iuse::pick_lock( player *p, item *it, bool, const tripoint_bub_ms &pos )
     }
 
     you.assign_activity( std::make_unique<player_activity>( lockpick_activity_actor::use_item( duration,
-                         *it, g->m.bub_to_abs( *target ) ) ) );
+                         *it, bub_to_abs( *target ) ) ) );
     return it->type->charges_to_use();
 }
 
@@ -3036,7 +3040,7 @@ int iuse::pickaxe( player *p, item *it, bool, const tripoint_bub_ms &pos )
 
     p->assign_activity( ACT_PICKAXE, moves, -1 );
     p->activity->add_tool( it );
-    p->activity->placement = g->m.bub_to_abs( pnt );
+    p->activity->placement = bub_to_abs( pnt );
     p->add_msg_if_player( _( "You strike the %1$s with your %2$s." ),
                           g->m.tername( pnt ), it->tname() );
     return 0; // handled when the activity finishes
@@ -3513,6 +3517,21 @@ int iuse::c4( player *p, item *it, bool, const tripoint_bub_ms & )
     return it->type->charges_to_use();
 }
 
+int iuse::c4_breaching( player *p, item *it, bool, const tripoint_bub_ms & )
+{
+    int time;
+    bool got_value = query_int( time, _( "Set the timer to (0 to cancel)?" ) );
+    if( !got_value || time <= 0 ) {
+        p->add_msg_if_player( _( "Never mind." ) );
+        return 0;
+    }
+    p->add_msg_if_player( _( "You set the timer to %d." ), time );
+    it->convert( itype_c4_breaching_armed );
+    it->charges = time;
+    it->activate();
+    return it->type->charges_to_use();
+}
+
 int iuse::acidbomb_act( player *p, item *it, bool, const tripoint_bub_ms &pos )
 {
     if( !p->has_item( *it ) ) {
@@ -3602,7 +3621,7 @@ int iuse::molotov_lit( player *p, item *it, bool t, const tripoint_bub_ms &pos )
         return 0;
     } else if( !t ) {
         if( p->has_item( *it ) ) {
-            if( !query_yn( "Really smash it on yourself?" ) ) {
+            if( !query_yn( _( "Really smash it on yourself?" ) ) ) {
                 p->add_msg_if_player( m_info, _( "You should probably throw it instead." ) );
                 return 0;
             }
@@ -3893,32 +3912,8 @@ int iuse::tazer2( player *p, item *it, bool b, const tripoint_bub_ms &pos )
 
 static std::string get_music_description()
 {
-    const std::array<std::string, 5> descriptions = {{
-            translate_marker( "a sweet guitar solo!" ),
-            translate_marker( "a funky bassline." ),
-            translate_marker( "some amazing vocals." ),
-            translate_marker( "some pumping bass." ),
-            translate_marker( "dramatic classical music." )
-        }
-    };
-
-    if( one_in( 50 ) ) {
-        return _( "some bass-heavy post-glam speed polka." );
-    }
-
-    size_t i = static_cast<size_t>( rng( 0, descriptions.size() * 2 ) );
-    if( i < descriptions.size() ) {
-        return _( descriptions[i] );
-    }
-    // Not one of the hard-coded versions, let's apply a random string made up
-    // of snippets {a, b, c}, but only a 50% chance
-    // Actual chance = 24.5% of being selected
-    if( one_in( 2 ) ) {
-        return SNIPPET.expand( SNIPPET.random_from_category( "<music_description>" ).value_or(
-                                   translation() ).translated() );
-    }
-
-    return _( "a sweet guitar solo!" );
+    return SNIPPET.expand( SNIPPET.random_from_category( "<music_description>" ).value_or(
+                               translation() ).translated() );
 }
 
 void iuse::play_music( player &p, const tripoint_bub_ms &source, const int volume,
@@ -3928,7 +3923,7 @@ void iuse::play_music( player &p, const tripoint_bub_ms &source, const int volum
     // the other characters around should be able to profit as well.
     const bool do_effects = p.can_hear( source, volume ) && !p.has_effect( effect_sleep );
     std::string sound = "music";
-    if( calendar::once_every( 1_hours ) ) {
+    if( action_time_scale::once_every_this_tick( 1_hours ) ) {
         // Every 5 minutes, describe the music
         const std::string music = get_music_description();
         if( !music.empty() ) {
@@ -3963,9 +3958,22 @@ int iuse::mp3_on( player *p, item *it, bool t, const tripoint_bub_ms &pos )
     if( t ) { // Normal use
         if( p->has_item( *it ) ) {
             // mp3 player in inventory, we can listen
-            play_music( *p, pos, 40, 20 );
+            if( it->has_flag( flag_id( "DIGITAL_READER" ) ) ) {
+                initialize_digital_media( *it );
+                if( digital_music_playing( *it ).songs == 0 && !digital_music_ready( *p, *it ) ) {
+                    return 0;
+                }
+                play_music( *p, pos, 40, std::max( digital_music_playing( *it ).morale_cap,
+                                                   p->get_morale( MORALE_MUSIC ) ) );
+            } else {
+                play_music( *p, pos, 40, 20 );
+            }
         }
     } else { // Turning it off
+        if( it->has_flag( flag_id( "DIGITAL_READER" ) ) ) {
+            finish_digital_music( *p, *it );
+            it->erase_var( "EIPC_MUSIC_ON" );
+        }
         // Creatively make it so that the reversion isn't hard-coded
         // There's *probably* a better way to do this, but this works
         std::string active_item = it->typeId().str();
@@ -4013,18 +4021,18 @@ int iuse::dive_tank( player *p, item *it, bool t, const tripoint_bub_ms & )
             if( one_in( 15 ) ) {
                 p->add_msg_if_player( m_bad, _( "You take a deep breath from your %s." ), it->tname() );
             }
-            if( it->charges == 0 ) {
+            if( it->charges == 0 && it->get_var( "overwrite_env_resist", -1.0 ) != 0.0 ) {
                 p->add_msg_if_player( m_bad, _( "Air in your %s runs out." ), it->tname() );
+                // Item processing reverts the empty tank to its off version after the last tick.
                 it->set_var( "overwrite_env_resist", 0 );
+            }
+        } else if( it->is_active() ) { // not worn = off thanks to on-demand regulator
+            it->set_var( "overwrite_env_resist", 0 );
+            if( it->charges > 0 ) { // Item processing reverts an empty tank.
                 it->convert( itype_id( it->typeId().str().substr( 0,
                                        it->typeId().str().size() - 3 ) ) );
                 it->deactivate(); // 3 = "_on"
             }
-        } else { // not worn = off thanks to on-demand regulator
-            it->set_var( "overwrite_env_resist", 0 );
-            it->convert( itype_id( it->typeId().str().substr( 0,
-                                   it->typeId().str().size() - 3 ) ) );
-            it->deactivate(); // 3 = "_on"
         }
 
     } else { // Turning it on/off
@@ -4046,12 +4054,6 @@ int iuse::dive_tank( player *p, item *it, bool t, const tripoint_bub_ms & )
                 it->activate();
             }
         }
-    }
-    if( it->charges == 0 ) {
-        it->set_var( "overwrite_env_resist", 0 );
-        it->convert( itype_id( it->typeId().str().substr( 0,
-                               it->typeId().str().size() - 3 ) ) );
-        it->deactivate(); // 3 = "_on"
     }
     return it->type->charges_to_use();
 }
@@ -4217,7 +4219,7 @@ int iuse::portable_game( player *p, item *it, bool t, const tripoint_bub_ms & )
         }
 
         if( game_score != 0 ) {
-            p->add_morale( MORALE_GAME, game_score, 60, 2_hours, 30_minutes, true );
+            p->add_morale( MORALE_GAME, game_score, 20, 3_hours, 30_minutes, true );
         }
     }
     return 0;
@@ -4301,7 +4303,8 @@ int iuse::dog_whistle( player *p, item *it, bool, const tripoint_bub_ms & )
     }
     p->add_msg_if_player( _( "You blow your dog whistle." ) );
     for( monster &critter : g->all_monsters() ) {
-        if( critter.friendly != 0 && critter.has_flag( MF_DOGFOOD ) ) {
+        if( critter.friendly != 0 && ( critter.has_flag( MF_DOGFOOD ) ||
+                                       critter.has_flag( MF_DOG_WHISTLE ) ) ) {
             bool u_see = g->u.sees( critter );
             if( critter.has_effect( effect_docile ) ) {
                 if( u_see ) {
@@ -4347,7 +4350,7 @@ int iuse::blood_draw( player *p, item *it, bool, const tripoint_bub_ms & )
     const mtype *mt = nullptr;
     bool drew_blood = false;
     bool acid_blood = false;
-    for( auto &map_it : g->m.i_at( p->bub_pos().xy() ) ) {
+    for( auto &map_it : g->m.i_at( p->bub_pos() ) ) {
         if( map_it->is_corpse() ) {
             bool has_blood = false;
             mt = map_it->get_mtype();
@@ -4445,7 +4448,7 @@ int iuse::mind_splicer( player *p, item *it, bool, const tripoint_bub_ms & )
         p->add_msg_if_player( m_info, _( "You cannot do that while mounted." ) );
         return 0;
     }
-    for( auto &map_it : g->m.i_at( p->bub_pos().xy() ) ) {
+    for( auto &map_it : g->m.i_at( p->bub_pos() ) ) {
         if( map_it->typeId() == itype_rmi2_corpse &&
             query_yn( _( "Use the mind splicer kit on the %s?" ), colorize( map_it->tname(),
                       map_it->color_in_inventory() ) ) ) {
@@ -4489,7 +4492,7 @@ void iuse::cut_log_into_planks( player &p )
     p.add_msg_if_player( _( "You cut the log into planks." ) );
 
     p.assign_activity( ACT_CHOP_PLANKS, moves, -1 );
-    p.activity->placement = g->m.bub_to_abs( p.bub_pos() );
+    p.activity->placement = p.abs_pos();
 }
 
 int iuse::lumber( player *p, item *it, bool t, const tripoint_bub_ms & )
@@ -4585,7 +4588,7 @@ int iuse::chop_tree( player *p, item *it, bool t, const tripoint_bub_ms & )
 
     p->assign_activity( ACT_CHOP_TREE, moves, -1, p->get_item_position( it ) );
     p->activity->add_tool( it );
-    p->activity->placement = g->m.bub_to_abs( pnt );
+    p->activity->placement = bub_to_abs( pnt );
 
     return it->type->charges_to_use();
 }
@@ -4631,7 +4634,7 @@ int iuse::chop_logs( player *p, item *it, bool t, const tripoint_bub_ms & )
     moves = moves * ( 10 - helpers.size() ) / 10;
 
     p->assign_activity( ACT_CHOP_LOGS, moves, -1, p->get_item_position( it ) );
-    p->activity->placement = g->m.bub_to_abs( pnt );
+    p->activity->placement = bub_to_abs( pnt );
     p->activity->add_tool( it );
 
     return it->type->charges_to_use();
@@ -4818,6 +4821,17 @@ auto iuse::mop( player *p, item *it, bool, const tripoint_bub_ms & ) -> int
     }
 
     p->moves -= 150 * mopped_tiles;
+    return it->type->charges_to_use();
+}
+
+int iuse::relic( player *p, item *it, bool, const tripoint_bub_ms &loc )
+{
+    if( it->relic_data ) {
+        it->relic_data->activate( *p, loc );
+    }
+    if( it->type->relic_data ) {
+        it->type->relic_data->activate( *p, loc );
+    }
     return it->type->charges_to_use();
 }
 
@@ -5323,6 +5337,7 @@ int iuse::unfold_generic( player *p, item *it, bool, const tripoint_bub_ms & )
         return 0;
     }
     veh->name = it->get_var( "vehicle_name" );
+    veh->type = vproto_id( it->get_var( "vehicle_id", "none" ) );
     if( !veh->restore( it->get_var( "folding_bicycle_parts" ) ) ) {
         g->m.destroy_vehicle( veh );
         return 0;
@@ -5667,6 +5682,7 @@ int iuse::toolmod_attach( player *p, item *it, bool, const tripoint_bub_ms & )
 
         // can only attach to unmodified tools that use compatible ammo
         return e.is_tool() && e.toolmods().empty() && !e.magazine_current() &&
+               !( e.has_flag( flag_NO_RELOAD ) && !it->type->mod->magazine_adaptor.empty() ) &&
                std::any_of( it->type->mod->acceptable_ammo.begin(),
         it->type->mod->acceptable_ammo.end(), [&]( const ammotype & at ) {
             return e.ammo_types( false ).count( at );
@@ -5835,6 +5851,15 @@ int iuse::robotcontrol( player *p, item *it, bool, const tripoint_bub_ms & )
             }
             const size_t mondex = pick_robot.ret;
             shared_ptr_fast< monster > z = mons[mondex];
+            const auto best = success_chance::hacker{ .computer = p->get_skill_level( skill_computer ), .intelligence = p->int_cur, .best = true };
+            if( success_chance::robot_override( best, { .difficulty = z->type->difficulty, .mech = z->has_flag( MF_RIDEABLE_MECH ) } )
+                < -2 &&
+                !query_yn(
+                    _( "Your computer skill and intelligence are too low to ever override the %s.  Try anyway?" ),
+                    z->name() ) ) {
+                p->add_msg_if_player( m_info, _( "Never mind" ) );
+                return it->type->charges_to_use();
+            }
             p->add_msg_if_player( _( "You start reprogramming the %s into an ally." ), z->name() );
 
             /** @EFFECT_INT speeds up hacking preperation */
@@ -5882,164 +5907,18 @@ int iuse::robotcontrol( player *p, item *it, bool, const tripoint_bub_ms & )
     return 0;
 }
 
-static void init_memory_card_with_random_stuff( item &it )
-{
-    if( it.has_flag( flag_MC_MOBILE ) && ( it.has_flag( flag_MC_RANDOM_STUFF ) ||
-                                           it.has_flag( flag_MC_SCIENCE_STUFF ) ) && !( it.has_flag( flag_MC_USED ) ||
-                                                   it.has_flag( flag_MC_HAS_DATA ) ) ) {
-
-        it.set_flag( flag_MC_HAS_DATA );
-
-        bool encrypted = false;
-
-        if( it.has_flag( flag_MC_MAY_BE_ENCRYPTED ) && one_in( 8 ) ) {
-            it.convert( itype_id( it.typeId().str() + "_encrypted" ) );
-        }
-
-        //some special cards can contain "MC_ENCRYPTED" flag
-        if( it.has_flag( flag_MC_ENCRYPTED ) ) {
-            encrypted = true;
-        }
-
-        int data_chance = 2;
-
-        //encrypted memory cards often contain data
-        if( encrypted && !one_in( 3 ) ) {
-            data_chance--;
-        }
-
-        //just empty memory card
-        if( !one_in( data_chance ) ) {
-            return;
-        }
-
-        //add someone's personal photos
-        if( one_in( data_chance ) ) {
-
-            //decrease chance to more data
-            data_chance++;
-
-            if( encrypted && one_in( 3 ) ) {
-                data_chance--;
-            }
-
-            const int duckfaces_count = rng( 5, 30 );
-            it.set_var( "MC_PHOTOS", duckfaces_count );
-        }
-        //decrease chance to music and other useful data
-        data_chance++;
-        if( encrypted && one_in( 2 ) ) {
-            data_chance--;
-        }
-
-        if( one_in( data_chance ) ) {
-            data_chance++;
-
-            if( encrypted && one_in( 3 ) ) {
-                data_chance--;
-            }
-
-            const int new_songs_count = rng( 5, 15 );
-            it.set_var( "MC_MUSIC", new_songs_count );
-        }
-        data_chance++;
-        if( encrypted && one_in( 2 ) ) {
-            data_chance--;
-        }
-
-        if( one_in( data_chance ) ) {
-            it.set_var( "MC_RECIPE", "SIMPLE" );
-        }
-
-        if( it.has_flag( flag_MC_SCIENCE_STUFF ) ) {
-            it.set_var( "MC_RECIPE", "SCIENCE" );
-        }
-    }
-}
-
 static bool einkpc_download_memory_card( player &p, item &eink, item &mc )
 {
-    bool something_downloaded = false;
-    if( mc.get_var( "MC_PHOTOS", 0 ) > 0 ) {
-        something_downloaded = true;
-
-        int new_photos = mc.get_var( "MC_PHOTOS", 0 );
-        mc.erase_var( "MC_PHOTOS" );
-
-        p.add_msg_if_player( m_good, vgettext( "You download %d new photo into internal memory.",
-                                               "You download %d new photos into internal memory.", new_photos ), new_photos );
-
-        const int old_photos = eink.get_var( "EIPC_PHOTOS", 0 );
-        eink.set_var( "EIPC_PHOTOS", old_photos + new_photos );
+    if( !digital_reader_can_access_storage( eink, mc ) ) {
+        p.add_msg_if_player( m_info, _( "This reader is not compatible with that storage device." ) );
+        return false;
     }
-
-    if( mc.get_var( "MC_MUSIC", 0 ) > 0 ) {
-        something_downloaded = true;
-
-        int new_songs = mc.get_var( "MC_MUSIC", 0 );
-        mc.erase_var( "MC_MUSIC" );
-
-        p.add_msg_if_player( m_good, vgettext( "You download %d new song into internal memory.",
-                                               "You download %d new songs into internal memory.", new_songs ), new_songs );
-
-        const int old_songs = eink.get_var( "EIPC_MUSIC", 0 );
-        eink.set_var( "EIPC_MUSIC", old_songs + new_songs );
+    const auto copied_files = download_digital_files( eink, mc, p );
+    auto something_downloaded = copied_files > 0;
+    if( copied_files > 0 ) {
+        p.add_msg_if_player( m_good, vgettext( "You copy %d digital file onto the tablet.",
+                                               "You copy %d digital files onto the tablet.", copied_files ), copied_files );
     }
-
-    if( !mc.get_var( "MC_RECIPE" ).empty() ) {
-        const bool science = mc.get_var( "MC_RECIPE" ) == "SCIENCE";
-
-        mc.erase_var( "MC_RECIPE" );
-
-        std::vector<const recipe *> candidates;
-
-        for( const auto &e : recipe_dict ) {
-            const auto &r = e.second;
-            if( r.never_learn ) {
-                continue;
-            }
-            if( science ) {
-                if( r.difficulty >= 3 && one_in( r.difficulty + 1 ) ) {
-                    candidates.push_back( &r );
-                }
-            } else {
-                if( r.category == "CC_FOOD" ) {
-                    if( r.difficulty <= 3 && one_in( r.difficulty ) ) {
-                        candidates.push_back( &r );
-                    }
-                }
-
-            }
-
-        }
-
-        if( !candidates.empty() ) {
-
-            const recipe *r = random_entry( candidates );
-            const recipe_id &rident = r->ident();
-
-            const auto old_recipes = eink.get_var( "EIPC_RECIPES" );
-            if( old_recipes.empty() ) {
-                something_downloaded = true;
-                eink.set_var( "EIPC_RECIPES", "," + rident.str() + "," );
-
-                p.add_msg_if_player( m_good, _( "You download a recipe for %s into the tablet's memory." ),
-                                     r->result_name() );
-            } else {
-                if( old_recipes.find( "," + rident.str() + "," ) == std::string::npos ) {
-                    something_downloaded = true;
-                    eink.set_var( "EIPC_RECIPES", old_recipes + rident.str() + "," );
-
-                    p.add_msg_if_player( m_good, _( "You download a recipe for %s into the tablet's memory." ),
-                                         r->result_name() );
-                } else {
-                    p.add_msg_if_player( m_good, _( "Your tablet already has a recipe for %s." ),
-                                         r->result_name() );
-                }
-            }
-        }
-    }
-
     if( mc.has_var( "MC_EXTENDED_PHOTOS" ) ) {
         std::vector<extended_photo_def> extended_photos;
         try {
@@ -6096,14 +5975,12 @@ static bool einkpc_download_memory_card( player &p, item &eink, item &mc )
         }
     }
 
-    if( mc.has_flag( flag_MC_TURN_USED ) ) {
-        mc.clear_vars();
-        mc.unset_flags();
-        mc.convert( itype_mobile_memory_card_used );
+    if( !mc.has_flag( flag_MC_ENCRYPTED ) ) {
+        mc.set_var( "DIGITAL_INITIALIZED", 1 );
     }
 
     if( !something_downloaded ) {
-        p.add_msg_if_player( m_info, _( "This memory card does not contain any new data." ) );
+        p.add_msg_if_player( m_info, _( "This storage device does not contain any new data." ) );
         return false;
     }
 
@@ -6122,17 +5999,363 @@ static std::string photo_quality_name( const int index )
     return _( names[index] );
 }
 
+namespace
+{
+auto digital_recipes_on_device( const item &reader ) -> std::set<recipe_id>
+{
+    auto result = std::set<recipe_id> {};
+    for( const auto *file : reader.contents.all_items_top() ) {
+        if( is_digital_file( *file ) ) {
+            for( const auto &entry : digital_file_recipes( *file ) ) {
+                result.insert( entry.recipe );
+            }
+        }
+    }
+    return result;
+}
+
+auto export_files_to_storage( player &who, item &reader, item *file = nullptr ) -> bool
+{
+    auto *you = who.as_avatar();
+    if( you == nullptr ) {
+        return false;
+    }
+    auto *card = game_menus::inv::titled_filter_menu( is_writable_digital_media, *you,
+                 _( "Choose storage media" ) );
+    if( card == nullptr ) {
+        return false;
+    }
+    const auto copied = upload_digital_files( who, {
+        .source = reader,
+        .destination = *card,
+        .file = file
+    } );
+    if( copied == 0 ) {
+        who.add_msg_if_player( m_info, _( "You couldn't copy any files to that storage device." ) );
+        return false;
+    }
+    who.mod_moves( -to_moves<int>( 2_seconds ) );
+    who.add_msg_if_player( m_good, vgettext( "You copy %d file onto the storage device.",
+                           "You copy %d files onto the storage device.", copied ), copied );
+    return true;
+}
+
+auto show_monster_collection( player &who, const item &reader ) -> void
+{
+    const auto photos = digital_monster_photos( reader );
+    auto menu = uilist{};
+    auto descriptions = std::vector<std::string> {};
+    menu.text = _( "Your collection of monsters:" );
+    for( const auto &[id, quality] : photos ) {
+        const auto specimen = monster( id );
+        menu.addentry( static_cast<int>( descriptions.size() ), true, MENU_AUTOASSIGN,
+                       string_format( "%s [%s]", specimen.name(),
+                                      quality < 0 ? _( "genome sample" ) : photo_quality_name( quality ) ) );
+        descriptions.push_back( specimen.type->get_description() );
+    }
+    while( true ) {
+        menu.query();
+        if( menu.ret < 0 || menu.ret >= static_cast<int>( descriptions.size() ) ) {
+            return;
+        }
+        popup( "%s", descriptions[menu.ret] );
+        apply_photo_viewing_morale( who );
+    }
+}
+
+auto delete_files_from_storage( player &who, item &reader ) -> void
+{
+    auto *you = who.as_avatar();
+    if( you == nullptr ) {
+        return;
+    }
+    const auto filter = [&reader]( const auto & media ) {
+        return &media != &reader && is_digital_storage_media( media );
+    };
+    auto *storage = game_menus::inv::titled_filter_menu( filter, *you, _( "Select storage media" ) );
+    if( storage == nullptr ) {
+        return;
+    }
+    if( !digital_reader_can_access_storage( reader, *storage ) ) {
+        who.add_msg_if_player( m_info, _( "This reader is not compatible with that storage device." ) );
+        return;
+    }
+    initialize_digital_media( *storage );
+    if( storage->has_flag( flag_MC_ENCRYPTED ) ) {
+        who.add_msg_if_player( m_info, _( "This storage device is encrypted." ) );
+        return;
+    }
+    auto files = std::vector<item *> {};
+    auto menu = uilist{};
+    menu.text = _( "Files on storage media:" );
+    for( auto *file : storage->contents.all_items_top() ) {
+        if( is_digital_file( *file ) ) {
+            menu.addentry( static_cast<int>( files.size() ), true, MENU_AUTOASSIGN, file->display_name() );
+            files.push_back( file );
+        }
+    }
+    if( files.empty() ) {
+        who.add_msg_if_player( m_info, _( "There are no digital files on this device." ) );
+        return;
+    }
+    menu.query();
+    if( menu.ret < 0 || menu.ret >= static_cast<int>( files.size() ) ) {
+        return;
+    }
+    auto *file = files[menu.ret];
+    const auto name = file->display_name();
+    if( who.query_yn( _( "Delete %s from this storage device?" ), name ) ) {
+        storage->contents.remove_top( file );
+        who.add_msg_if_player( m_info, _( "You delete %s from the storage device." ), name );
+    }
+}
+
+auto wipe_storage_media( player &who, item &reader ) -> bool
+{
+    auto *you = who.as_avatar();
+    if( you == nullptr ) {
+        return false;
+    }
+    const auto filter = [&reader]( const auto & media ) {
+        return &media != &reader && is_digital_storage_media( media );
+    };
+    auto *storage = game_menus::inv::titled_filter_menu( filter, *you,
+                    _( "Select storage media to wipe" ) );
+    if( storage == nullptr ) {
+        return false;
+    }
+    if( !digital_reader_can_access_storage( reader, *storage ) ) {
+        who.add_msg_if_player( m_info, _( "This reader is not compatible with that storage device." ) );
+        return false;
+    }
+    if( !who.query_yn( _( "Wipe %s?  All files and encrypted data on it will be deleted." ),
+                       storage->tname() ) ) {
+        return false;
+    }
+    if( !wipe_digital_storage( *storage ) ) {
+        return false;
+    }
+    who.mod_moves( -to_moves<int>( 2_seconds ) );
+    who.add_msg_if_player( m_good, _( "You wipe the %s." ), storage->tname() );
+    return true;
+}
+
+auto wipe_reader_storage( player &who, item &reader ) -> bool
+{
+    if( !who.query_yn( _( "Wipe %s?  All files and saved data on it will be deleted." ),
+                       reader.tname() ) ) {
+        return false;
+    }
+    if( !wipe_digital_storage( reader ) ) {
+        return false;
+    }
+    who.mod_moves( -to_moves<int>( 2_seconds ) );
+    who.add_msg_if_player( m_good, _( "You wipe the %s." ), reader.tname() );
+    return true;
+}
+
+auto browse_digital_files( player &who, item &reader ) -> void
+{
+    auto files = std::vector<item *> {};
+    auto menu = uilist{};
+    menu.text = _( "Files on device:" );
+    for( auto *file : reader.contents.all_items_top() ) {
+        if( is_digital_file( *file ) ) {
+            menu.addentry( static_cast<int>( files.size() ), true, MENU_AUTOASSIGN, file->type_name() );
+            files.push_back( file );
+        }
+    }
+    if( files.empty() ) {
+        who.add_msg_if_player( m_info, _( "There are no digital files on this device." ) );
+        return;
+    }
+    menu.query();
+    if( menu.ret < 0 || menu.ret >= static_cast<int>( files.size() ) ) {
+        return;
+    }
+    auto *file = files[menu.ret];
+    enum file_action {
+        delete_file, study_file, listen_file, copy_file, show_recipes,
+        show_captured_photos, show_monsters, read_text, use_action_start
+    };
+    namespace ranges = std::ranges;
+    using namespace std::views;
+    const auto use_methods = file->type->use_methods | keys | ranges::to<std::vector<std::string>>();
+    auto actions = uilist{};
+    actions.text = file->type->description.translated();
+    actions.hilight_disabled = true;
+    actions.title = file->display_name();
+    if( !file->snip_id.is_null() || !file->type->snippet_category.empty() ||
+        file->has_var( "description" ) ) {
+        actions.addentry( read_text, true, 't', _( "Read saved text" ) );
+    }
+    if( file->is_book() ) {
+        actions.addentry( study_file, true, 'r', _( "Study" ) );
+    }
+    for( auto index = 0; index < static_cast<int>( use_methods.size() ); ++index ) {
+        const auto &action = file->type->use_methods.at( use_methods[index] );
+        const auto available = action.can_call( who, *file, false, who.bub_pos() );
+        actions.addentry_desc( use_action_start + index, available.success(), MENU_AUTOASSIGN,
+                               action.get_name(), available.str() );
+    }
+    if( file->has_flag( flag_id( "DIGITAL_MUSIC" ) ) ) {
+        const auto music_wait = digital_music_cooldown_remaining( who, *file );
+        const auto description = file->charges <= 0 ? _( "This collection contains no music." ) :
+                                 music_wait > 0_turns ? string_format( _( "Available in %s." ),
+                                         to_string( music_wait ) ) : std::string{};
+        actions.addentry_desc( listen_file, file->charges > 0 && music_wait <= 0_turns, 'm',
+                               _( "Listen" ), description );
+    }
+    const auto recipe_entries = digital_file_recipes( *file );
+    if( !recipe_entries.empty() ) {
+        actions.addentry( show_recipes, true, 'v', _( "View recipes" ) );
+    }
+    if( !file->get_var( "CAMERA_EXTENDED_PHOTOS" ).empty() ||
+        !file->get_var( "CAMERA_NPC_PHOTOS" ).empty() ) {
+        actions.addentry( show_captured_photos, true, 'p', _( "Browse captured photos" ) );
+    }
+    if( !file->get_var( "CAMERA_MONSTER_PHOTOS" ).empty() ) {
+        actions.addentry( show_monsters, true, 'z', _( "Your collection of monsters" ) );
+    }
+    actions.addentry( delete_file, true, 'd', _( "Delete file" ) );
+    actions.addentry( copy_file, true, 'c', _( "Copy to storage media" ) );
+    actions.desc_enabled = ranges::any_of( actions.entries,
+    []( const auto & entry ) { return !entry.desc.empty(); } );
+    actions.query();
+    if( actions.ret >= use_action_start &&
+        actions.ret < use_action_start + static_cast<int>( use_methods.size() ) ) {
+        who.invoke_item( file, use_methods[actions.ret - use_action_start] );
+    } else if( actions.ret == read_text ) {
+        const auto description = iteminfo_query( std::vector{ iteminfo_parts::DESCRIPTION } );
+        const auto text = file->info( description, 1, temperature_flag::TEMP_NORMAL );
+        auto data = item_info_data( file->display_name(), {}, text, {} );
+        data.handle_scrolling = true;
+        draw_item_info( [&data]() -> catacurses::window {
+            const auto width = std::min( TERMX, FULL_SCREEN_WIDTH );
+            const auto buffer = data.get_item_name() + "\n" + std::string( data.padding, '\n' ) +
+            format_item_info( data.get_item_display(), data.get_item_compare() );
+            const auto lines = static_cast<int>( foldstring( buffer, std::max( 1, width - 5 ) ).size() );
+            const auto height = std::min( { TERMY, FULL_SCREEN_HEIGHT, lines + 2 } );
+            return catacurses::newwin( height, width,
+                                       point( ( TERMX - width ) / 2, ( TERMY - height ) / 2 ) );
+        }, data );
+    } else if( actions.ret == delete_file ) {
+        if( who.query_yn( _( "Delete %s from this device?" ), file->display_name() ) ) {
+            const auto file_name = file->display_name();
+            reader.contents.remove_top( file );
+            who.add_msg_if_player( m_info, _( "You delete %s from the device." ),
+                                   file_name );
+        }
+    } else if( actions.ret == study_file ) {
+        if( auto *you = who.as_avatar() ) {
+            you->read( file );
+        }
+    } else if( actions.ret == listen_file ) {
+        listen_to_digital_music( who, reader, *file );
+    } else if( actions.ret == copy_file ) {
+        export_files_to_storage( who, reader, file );
+    } else if( actions.ret == show_captured_photos ) {
+        show_photo_selection( who, *file, "CAMERA_EXTENDED_PHOTOS" );
+    } else if( actions.ret == show_monsters ) {
+        show_monster_collection( who, *file );
+    } else if( actions.ret == show_recipes ) {
+        auto recipe_menu = uilist{};
+        recipe_menu.text = _( "Recipes in file:" );
+        for( const auto &entry : recipe_entries ) {
+            recipe_menu.addentry( MENU_AUTOASSIGN, true, -1, entry.recipe->result_name() );
+        }
+        recipe_menu.query();
+    }
+}
+} // namespace
+
 int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos )
 {
+    initialize_digital_media( *it );
+    const bool is_eink_tablet = it->get_var( "digital_reader_mode" ) == "books_and_snippets";
+    if( is_eink_tablet && t ) { return 0; }
+    if( is_eink_tablet && !p->is_mounted() && !p->is_npc() ) {
+        auto files = std::vector<item *> {};
+        auto menu = uilist{};
+        menu.text = _( "Books and saved text on the tablet:" );
+        for( auto *file : it->contents.all_items_top() ) {
+            if( is_digital_reading_material( *file ) ) {
+                menu.addentry( static_cast<int>( files.size() ), true, MENU_AUTOASSIGN,
+                               file->display_name() );
+                files.push_back( file );
+            }
+        }
+        menu.addentry( static_cast<int>( files.size() ), true, 'l',
+                       _( "Load books and saved text from SD card" ) );
+        if( files.empty() ) {
+            menu.text = _( "The tablet has no books or saved text." );
+        }
+        menu.query();
+        if( menu.ret < 0 ) {
+            return 0;
+        }
+        if( menu.ret == static_cast<int>( files.size() ) ) {
+            auto *you = p->as_avatar();
+            if( you == nullptr ) { return 0; }
+            const auto compatible_sd = [it]( const auto & storage ) {
+                return is_digital_storage_media( storage )
+                       && digital_reader_can_access_storage( *it, storage );
+            };
+            auto *storage = game_menus::inv::titled_filter_menu( compatible_sd, *you,
+                            _( "Select SD card" ) );
+            if( storage == nullptr ) { return 0; }
+            const auto copied = download_digital_reading_material( *it, *storage, *p );
+            if( copied > 0 ) {
+                p->add_msg_if_player( m_good, vgettext( "You load %d book or saved text file onto the tablet.",
+                                                        "You load %d books or saved text files onto the tablet.",
+                                                        copied ), copied );
+                p->mod_moves( -to_moves<int>( 2_seconds ) );
+            } else {
+                p->add_msg_if_player( m_info, _( "That SD card has no new books or saved text." ) );
+            }
+            return copied > 0 ? it->type->charges_to_use() : 0;
+        }
+        auto *file = files[menu.ret];
+        auto actions = uilist{};
+        actions.title = file->display_name();
+        actions.addentry( 0, true, 'r', file->is_book() ? _( "Read book" ) : _( "Read saved text" ) );
+        actions.addentry( 1, true, 'd', _( "Delete file" ) );
+        actions.query();
+        if( actions.ret == 0 ) {
+            if( file->is_book() ) {
+                if( auto *you = p->as_avatar() ) {
+                    you->read( file );
+                }
+            } else {
+                const auto description = iteminfo_query( std::vector{ iteminfo_parts::DESCRIPTION } );
+                popup( "%s", file->info_string( description, 1, temperature_flag::TEMP_NORMAL ) );
+            }
+            return it->type->charges_to_use();
+        }
+        if( actions.ret == 1 && p->query_yn( _( "Delete %s from the tablet?" ), file->display_name() ) ) {
+            const auto name = file->display_name();
+            it->contents.remove_top( file );
+            p->mod_moves( -to_moves<int>( 2_seconds ) );
+            p->add_msg_if_player( m_info, _( "You delete %s from the tablet." ), name );
+            return it->type->charges_to_use();
+        }
+        return 0;
+    }
     if( t ) {
+        if( it->type->can_use( "MP3_ON" ) || it->get_var( "EIPC_MUSIC_ON" ).empty() ) {
+            return 0;
+        }
         if( !it->get_var( "EIPC_MUSIC_ON" ).empty() && ( it->ammo_remaining() > 0 ) ) {
-            if( calendar::once_every( 5_minutes ) ) {
+            if( action_time_scale::once_every_this_tick( 5_minutes ) ) {
                 it->ammo_consume( 1, p->bub_pos() );
             }
 
             //the more varied music, the better max mood.
-            const int songs = it->get_var( "EIPC_MUSIC", 0 );
-            play_music( *p, pos, 60, std::min( 25, songs ) );
+            if( digital_music_playing( *it ).songs == 0 && !digital_music_ready( *p, *it ) ) {
+                return 0;
+            }
+            const auto music = digital_music_playing( *it );
+            play_music( *p, pos, 60, std::max( music.morale_cap, p->get_morale( MORALE_MUSIC ) ) );
         } else {
             it->deactivate();
             it->erase_var( "EIPC_MUSIC_ON" );
@@ -6146,7 +6369,9 @@ int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos 
     } else if( !p->is_npc() ) {
 
         enum {
-            ei_invalid, ei_photo, ei_music, ei_recipe, ei_uploaded_photos, ei_monsters, ei_download, ei_decrypt
+            ei_invalid, ei_recipe, ei_books, ei_uploaded_photos, ei_monsters, ei_download, ei_decrypt,
+            ei_files, ei_export, ei_encrypt, ei_delete_storage, ei_wipe_storage, ei_wipe_reader,
+            ei_scan_book
         };
 
         if( p->is_underwater() ) {
@@ -6164,143 +6389,92 @@ int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos 
             return 0;
         }
 
+        record_digital_genome_samples( *p, *it );
+
         uilist amenu;
 
         amenu.text = _( "Choose menu option:" );
 
-        const int photos = it->get_var( "EIPC_PHOTOS", 0 );
-        if( photos > 0 ) {
-            amenu.addentry( ei_photo, true, 'p', _( "Unsorted photos [%d]" ), photos );
-        } else {
-            amenu.addentry( ei_photo, false, 'p', _( "No photos on device" ) );
+        const auto stored_files = it->contents.all_items_top();
+        const auto has_captured_photos = std::ranges::any_of( stored_files, []( const auto * file ) {
+            return file->has_var( "CAMERA_EXTENDED_PHOTOS" ) || file->has_var( "CAMERA_NPC_PHOTOS" );
+        } );
+        const auto has_camera_photos = !it->get_var( "EIPC_EXTENDED_PHOTOS" ).empty() ||
+                                       has_captured_photos;
+
+        const auto digital_recipes = digital_recipes_on_device( *it );
+        if( !it->get_var( "EIPC_RECIPES" ).empty() || !digital_recipes.empty() ) {
+            amenu.addentry( ei_recipe, true, 'r', _( "View recipes" ) );
         }
 
-        const int songs = it->get_var( "EIPC_MUSIC", 0 );
-        if( songs > 0 ) {
-            if( it->is_active() ) {
-                amenu.addentry( ei_music, true, 'm', _( "Turn music off" ) );
-            } else {
-                amenu.addentry( ei_music, true, 'm', _( "Turn music on [%d]" ), songs );
-            }
-        } else {
-            amenu.addentry( ei_music, false, 'm', _( "No music on device" ) );
+        const auto books = stored_files | std::views::filter( []( const auto * file ) {
+            return file->is_book() && is_digital_file( *file );
+        } ) | std::ranges::to<std::vector>();
+        amenu.addentry( ei_books, !books.empty(), 'b',
+                        books.empty() ? _( "No books on device" ) : _( "Read books" ) );
+
+        if( has_camera_photos ) {
+            amenu.addentry( ei_uploaded_photos, true, 'l', _( "Camera photos" ) );
         }
 
-        if( !it->get_var( "EIPC_RECIPES" ).empty() ) {
-            amenu.addentry( ei_recipe, true, 'r', _( "View recipes on E-ink screen" ) );
-        }
-
-        if( !it->get_var( "EIPC_EXTENDED_PHOTOS" ).empty() ) {
-            amenu.addentry( ei_uploaded_photos, true, 'l', _( "Your photos" ) );
-        }
-
-        if( !it->get_var( "EINK_MONSTER_PHOTOS" ).empty() ) {
+        if( !digital_monster_photos( *it ).empty() ) {
             amenu.addentry( ei_monsters, true, 'y', _( "Your collection of monsters" ) );
         } else {
             amenu.addentry( ei_monsters, false, 'y', _( "Collection of monsters is empty" ) );
         }
 
-        amenu.addentry( ei_download, true, 'w', _( "Download data from memory card" ) );
+        amenu.addentry( ei_files, true, 'f', _( "Browse digital files" ) );
+        amenu.addentry( ei_scan_book, true, 'a', _( "Scan book or text" ) );
+        amenu.addentry( ei_download, true, 'w', _( "Download data from storage media" ) );
+        const auto has_files = std::ranges::any_of( it->contents.all_items_top(),
+        []( const auto * file ) { return is_digital_file( *file ); } );
+        amenu.addentry( ei_export, has_files, 'e', _( "Copy files to storage media" ) );
+        amenu.addentry( ei_delete_storage, true, 'x', _( "Delete files from storage media" ) );
+        amenu.addentry( ei_wipe_storage, true, 'z', _( "Wipe storage media" ) );
+        amenu.addentry( ei_wipe_reader, true, 'v', _( "Wipe this device's storage" ) );
+
+        amenu.addentry( ei_encrypt, true, 's', _( "Encrypt storage media" ) );
 
         /** @EFFECT_COMPUTER >2 allows decrypting memory cards more easily */
         if( p->get_skill_level( skill_computer ) > 2 ) {
-            amenu.addentry( ei_decrypt, true, 'd', _( "Decrypt memory card" ) );
+            amenu.addentry( ei_decrypt, true, 'd', _( "Decrypt storage media" ) );
         } else {
-            amenu.addentry( ei_decrypt, false, 'd', _( "Decrypt memory card (low skill)" ) );
+            amenu.addentry( ei_decrypt, false, 'd', _( "Decrypt storage media (low skill)" ) );
         }
 
         amenu.query();
 
         const int choice = amenu.ret;
 
-        if( ei_photo == choice ) {
-
-            const int photos = it->get_var( "EIPC_PHOTOS", 0 );
-            const int viewed = std::min( photos, rng( 10, 30 ) );
-            const int count = photos - viewed;
-            if( count == 0 ) {
-                it->erase_var( "EIPC_PHOTOS" );
-            } else {
-                it->set_var( "EIPC_PHOTOS", count );
-            }
-
-            p->moves -= to_moves<int>( rng( 3_seconds, 7_seconds ) );
-
-            if( p->has_trait( trait_PSYCHOPATH ) ) {
-                p->add_msg_if_player( m_info, _( "Wasted time, these pictures do not provoke your senses." ) );
-            } else {
-                p->add_morale( MORALE_PHOTOS, rng( 15, 30 ), 100 );
-
-                const int random_photo = rng( 1, 20 );
-                switch( random_photo ) {
-                    case 1:
-                        p->add_msg_if_player( m_good, _( "You used to have a dog like this…" ) );
-                        break;
-                    case 2:
-                        p->add_msg_if_player( m_good, _( "Ha-ha!  An amusing cat photo." ) );
-                        break;
-                    case 3:
-                        p->add_msg_if_player( m_good, _( "Excellent pictures of nature." ) );
-                        break;
-                    case 4:
-                        p->add_msg_if_player( m_good, _( "Food photos… your stomach rumbles!" ) );
-                        break;
-                    case 5:
-                        p->add_msg_if_player( m_good, _( "Some very interesting travel photos." ) );
-                        break;
-                    case 6:
-                        p->add_msg_if_player( m_good, _( "Pictures of a concert of popular band." ) );
-                        break;
-                    case 7:
-                        p->add_msg_if_player( m_good, _( "Photos of someone's luxurious house." ) );
-                        break;
-                    default:
-                        p->add_msg_if_player( m_good, _( "You feel nostalgic as you stare at the photo." ) );
-                        break;
+        if( choice == ei_scan_book ) {
+            if( auto *you = p->as_avatar() ) {
+                if( auto *book = game_menus::inv::titled_filter_menu( is_scannable_text, *you,
+                                 _( "Scan which book or text?" ) ) ) {
+                    start_book_scan( *p, *it, *book );
                 }
             }
+            return 0;
+        }
 
+        if( choice == ei_export ) {
+            return export_files_to_storage( *p, *it ) ? it->type->charges_to_use() : 0;
+        }
+
+        if( choice == ei_delete_storage ) {
+            delete_files_from_storage( *p, *it );
             return it->type->charges_to_use();
         }
 
-        if( ei_music == choice ) {
+        if( choice == ei_wipe_storage ) {
+            return wipe_storage_media( *p, *it ) ? it->type->charges_to_use() : 0;
+        }
 
-            p->moves -= 30;
+        if( choice == ei_wipe_reader ) {
+            return wipe_reader_storage( *p, *it ) ? it->type->charges_to_use() : 0;
+        }
 
-            if( it->is_active() ) {
-                // Turn music off - revert to original type
-                const std::optional<itype_id> revert_to = it->type->tool->revert_to;
-                if( revert_to.has_value() ) {
-                    it->convert( revert_to.value() );
-                }
-                it->deactivate();
-                it->erase_var( "EIPC_MUSIC_ON" );
-
-                p->add_msg_if_player( m_info, _( "You turned off music on your %s." ), it->tname() );
-            } else {
-                // Turn music on - find music_player action's target if it exists
-                itype_id music_type;
-                const auto music_it = it->type->use_methods.find( "music_player" );
-                if( music_it != it->type->use_methods.end() ) {
-                    const iuse_music_player *music_actor =
-                        dynamic_cast<const iuse_music_player *>( music_it->second.get_actor_ptr() );
-                    if( music_actor ) {
-                        music_type = music_actor->target;
-                    }
-                }
-
-                // Transform to music variant if found
-                if( !music_type.is_empty() && music_type.is_valid() ) {
-                    it->convert( music_type );
-                }
-
-                it->activate();
-                it->set_var( "EIPC_MUSIC_ON", "1" );
-
-                p->add_msg_if_player( m_info, _( "You turned on music on your %s." ), it->tname() );
-
-            }
-
+        if( choice == ei_files ) {
+            browse_digital_files( *p, *it );
             return it->type->charges_to_use();
         }
 
@@ -6311,26 +6485,35 @@ int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos 
 
             rmenu.text = _( "List recipes:" );
 
-            std::vector<recipe_id> candidate_recipes;
-            std::istringstream f( it->get_var( "EIPC_RECIPES" ) );
-            std::string s;
-            int k = 0;
-            while( getline( f, s, ',' ) ) {
-
-                if( s.empty() ) {
-                    continue;
+            auto candidate_recipes = digital_recipes;
+            auto legacy = std::istringstream( it->get_var( "EIPC_RECIPES" ) );
+            auto token = std::string{};
+            while( getline( legacy, token, ',' ) ) {
+                if( !token.empty() && recipe_id( token ).is_valid() ) {
+                    candidate_recipes.insert( recipe_id( token ) );
                 }
-
-                candidate_recipes.emplace_back( s );
-
-                const auto &recipe = *candidate_recipes.back();
-                if( recipe ) {
-                    rmenu.addentry( k++, true, -1, recipe.result_name( /*decorated=*/true ) );
-                }
+            }
+            for( const auto &id : candidate_recipes ) {
+                rmenu.addentry( MENU_AUTOASSIGN, true, -1, id->result_name( /*decorated=*/true ) );
             }
 
             rmenu.query();
 
+            return it->type->charges_to_use();
+        }
+
+        if( ei_books == choice ) {
+            auto bmenu = uilist{};
+            bmenu.text = _( "Books on device:" );
+            for( auto index = 0; index < static_cast<int>( books.size() ); ++index ) {
+                bmenu.addentry( index, true, MENU_AUTOASSIGN, books[index]->display_name() );
+            }
+            bmenu.query();
+            if( bmenu.ret >= 0 && bmenu.ret < static_cast<int>( books.size() ) ) {
+                if( auto *you = p->as_avatar() ) {
+                    you->read( books[bmenu.ret] );
+                }
+            }
             return it->type->charges_to_use();
         }
 
@@ -6340,52 +6523,14 @@ int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos 
         }
 
         if( ei_monsters == choice ) {
-
-            uilist pmenu;
-
-            pmenu.text = _( "Your collection of monsters:" );
-
-            std::vector<mtype_id> monster_photos;
-
-            std::istringstream f( it->get_var( "EINK_MONSTER_PHOTOS" ) );
-            std::string s;
-            int k = 0;
-            while( getline( f, s, ',' ) ) {
-                if( s.empty() ) {
-                    continue;
-                }
-                monster_photos.emplace_back( s );
-                std::string menu_str;
-                const monster dummy( monster_photos.back() );
-                menu_str = dummy.name();
-                getline( f, s, ',' );
-                char *chq = s.data();
-                const int quality = atoi( chq );
-                menu_str += " [" + photo_quality_name( quality ) + "]";
-                pmenu.addentry( k++, true, -1, menu_str.c_str() );
-            }
-
-            int choice;
-            do {
-                pmenu.query();
-                choice = pmenu.ret;
-
-                if( choice < 0 ) {
-                    break;
-                }
-
-                const monster dummy( monster_photos[choice] );
-                popup( dummy.type->get_description() );
-            } while( true );
+            show_monster_collection( *p, *it );
             return it->type->charges_to_use();
         }
 
         avatar *you = p->as_avatar();
         item *loc = nullptr;
-        auto filter = []( const item & it ) {
-            return it.has_flag( flag_MC_MOBILE );
-        };
-        const std::string title = _( "Insert memory card" );
+        auto filter = [it]( const auto & media ) { return &media != it && is_digital_storage_media( media ); };
+        const std::string title = _( "Insert storage media" );
 
         if( ei_download == choice ) {
 
@@ -6400,24 +6545,38 @@ int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos 
             }
             item &mc = *loc;
 
-            if( !mc.has_flag( flag_MC_MOBILE ) ) {
-                p->add_msg_if_player( m_info, _( "This is not a compatible memory card." ) );
+            if( !mc.has_flag( flag_MC_MOBILE ) && !mc.has_flag( flag_id( "DIGITAL_STORAGE" ) ) ) {
+                p->add_msg_if_player( m_info, _( "This is not compatible storage media." ) );
                 return it->type->charges_to_use();
             }
 
-            init_memory_card_with_random_stuff( mc );
+            initialize_digital_media( mc );
 
             if( mc.has_flag( flag_MC_ENCRYPTED ) ) {
-                p->add_msg_if_player( m_info, _( "This memory card is encrypted." ) );
+                p->add_msg_if_player( m_info, _( "This storage device is encrypted." ) );
                 return it->type->charges_to_use();
             }
-            if( !mc.has_flag( flag_MC_HAS_DATA ) ) {
-                p->add_msg_if_player( m_info, _( "This memory card does not contain any new data." ) );
+            if( !mc.has_flag( flag_MC_HAS_DATA ) && mc.contents.empty() ) {
+                p->add_msg_if_player( m_info, _( "This storage device does not contain any new data." ) );
                 return it->type->charges_to_use();
             }
 
             einkpc_download_memory_card( *p, *it, mc );
 
+            return it->type->charges_to_use();
+        }
+
+        if( ei_encrypt == choice ) {
+            if( you != nullptr ) {
+                loc = game_menus::inv::titled_filter_menu( filter, *you, title );
+            }
+            if( loc == nullptr ) {
+                return 0;
+            }
+            if( set_digital_media_encryption( *loc, true ) ) {
+                p->mod_moves( -to_moves<int>( 2_seconds ) );
+                p->add_msg_if_player( m_good, _( "You encrypt the %s." ), loc->tname() );
+            }
             return it->type->charges_to_use();
         }
 
@@ -6432,30 +6591,33 @@ int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos 
             }
             item &mc = *loc;
 
-            if( !mc.has_flag( flag_MC_MOBILE ) ) {
-                p->add_msg_if_player( m_info, _( "This is not a compatible memory card." ) );
+            if( !is_digital_storage_media( mc ) ) {
+                p->add_msg_if_player( m_info, _( "This is not compatible storage media." ) );
                 return it->type->charges_to_use();
             }
 
-            init_memory_card_with_random_stuff( mc );
+            initialize_digital_media( mc );
 
             if( !mc.has_flag( flag_MC_ENCRYPTED ) ) {
-                p->add_msg_if_player( m_info, _( "This memory card is not encrypted." ) );
+                p->add_msg_if_player( m_info, _( "This storage device is not encrypted." ) );
+                return it->type->charges_to_use();
+            }
+
+            if( success_chance::decrypt_memory_card( { .computer = p->get_skill_level( skill_computer ), .intelligence = p->int_cur, .best = true } )
+                <= 0 &&
+                !query_yn(
+                    _( "Your computer skill and intelligence are too low to ever decrypt this, and a failed try can erase it.  Try anyway?" ) ) ) {
                 return it->type->charges_to_use();
             }
 
             p->practice( skill_computer, rng( 2, 5 ) );
 
-            /** @EFFECT_INT increases chance of safely decrypting memory card */
-
-            /** @EFFECT_COMPUTER increases chance of safely decrypting memory card */
-            const int success = p->get_skill_level( skill_computer ) * rng( 1,
-                                p->get_skill_level( skill_computer ) ) *
-                                rng( 1, p->int_cur ) - rng( 30, 80 );
+            const auto success = success_chance::decrypt_memory_card( { .computer = p->get_skill_level( skill_computer ), .intelligence = p->int_cur } );
             if( success > 0 ) {
                 p->practice( skill_computer, rng( 5, 10 ) );
                 p->add_msg_if_player( m_good, _( "You successfully decrypted content on %s!" ),
                                       mc.tname() );
+                set_digital_media_encryption( mc, false );
                 einkpc_download_memory_card( *p, *it, mc );
             } else {
                 if( success > -10 || one_in( 5 ) ) {
@@ -6464,8 +6626,9 @@ int iuse::einktabletpc( player *p, item *it, bool t, const tripoint_bub_ms &pos 
                     p->add_msg_if_player( m_bad,
                                           _( "You tripped the firmware protection, and the card deleted its data!" ) );
                     mc.clear_vars();
-                    mc.unset_flags();
-                    mc.convert( itype_mobile_memory_card_used );
+                    mc.contents.clear_items();
+                    mc.unset_flag( flag_MC_ENCRYPTED );
+                    mc.set_var( "DIGITAL_INITIALIZED", 1 );
                 }
             }
             return it->type->charges_to_use();
@@ -6887,7 +7050,7 @@ static extended_photo_def photo_def_for_camera_point( const tripoint_bub_ms &aim
             continue; // disallow photos with non-visible objects
         }
         monster *const mon = g->critter_at<monster>( current, false );
-        Character *guy = g->critter_at<Character>( current );
+        Character *you = g->critter_at<Character>( current );
 
         total_tiles_num++;
         if( g->m.is_outside( current ) ) {
@@ -6895,30 +7058,30 @@ static extended_photo_def photo_def_for_camera_point( const tripoint_bub_ms &aim
             outside_tiles_num++;
         }
 
-        if( guy || mon ) {
+        if( you || mon ) {
             std::string figure_appearance, figure_name, pose, pronoun_sex, figure_effects;
             Creature *creature;
             if( mon && mon->has_effect( effect_ridden ) ) {
                 // only player can ride, see monexamine::mount_pet
-                guy = &g->u;
+                you = &g->u;
                 description_figures_appearance[ mon->name() ] = "\"" + mon->type->get_description() + "\"";
             }
 
-            if( guy ) {
-                if( guy->is_hallucination() ) {
+            if( you ) {
+                if( you->is_hallucination() ) {
                     continue; // do not include hallucinations
                 }
-                if( guy->movement_mode_is( CMM_CROUCH ) ) {
+                if( you->movement_mode_is( CMM_CROUCH ) ) {
                     pose = _( "is sitting" );
                 } else {
                     pose = _( "is standing" );
                 }
-                const std::vector<std::string> vec = describe_character( guy );
+                const std::vector<std::string> vec = describe_character( you );
                 figure_appearance = join( vec, "\n\n" );
-                figure_name = guy->name;
-                pronoun_sex = guy->male ? _( "He" ) : _( "She" );
-                creature = guy;
-                character_vec.push_back( guy );
+                figure_name = you->name;
+                pronoun_sex = you->male ? _( "He" ) : _( "She" );
+                creature = you;
+                character_vec.push_back( you );
             } else {
                 if( mon->is_hallucination() || mon->type->in_species( HALLUCINATION ) ) {
                     continue; // do not include hallucinations
@@ -7072,7 +7235,7 @@ static extended_photo_def photo_def_for_camera_point( const tripoint_bub_ms &aim
     // TODO: fix point types
     const oter_id &cur_ter =
         get_overmapbuffer( get_map().get_bound_dimension() ).ter( tripoint_abs_omt( project_to<coords::omt>(
-                    g->m.bub_to_abs( aim_point ) ) ) );
+                    bub_to_abs( aim_point ) ) ) );
     std::string overmap_desc = string_format( _( "In the background you can see a %s" ),
                                colorize( cur_ter->get_name(), cur_ter->get_color() ) );
     if( outside_tiles_num == total_tiles_num ) {
@@ -7134,21 +7297,21 @@ static extended_photo_def photo_def_for_camera_point( const tripoint_bub_ms &aim
     return photo;
 }
 
-static std::vector<std::string> describe_character( Character *guy )
+static std::vector<std::string> describe_character( Character *you )
 {
     std::vector<std::string> result;
-    std::string pronoun = guy->male ? _( "He" ) : _( "She" );
+    std::string pronoun = you->male ? _( "He" ) : _( "She" );
 
-    std::vector<std::string> apperance_desc = guy->get_apperance_description();
+    std::vector<std::string> apperance_desc = you->get_apperance_description();
     if( !apperance_desc.empty() ) {
         result.push_back( pronoun + _( " has " ) + enumerate_as_string( apperance_desc ) + "." );
     }
 
-    if( guy->is_armed() ) {
-        result.push_back( pronoun + _( " is wielding a " ) + guy->primary_weapon().tname() + "." );
+    if( you->is_armed() ) {
+        result.push_back( pronoun + _( " is wielding a " ) + you->primary_weapon().tname() + "." );
     }
 
-    const std::string worn_str = enumerate_as_string( guy->worn.begin(), guy->worn.end(),
+    const std::string worn_str = enumerate_as_string( you->worn.begin(), you->worn.end(),
     []( const item * const & it ) {
         return it->tname();
     } );
@@ -7158,7 +7321,7 @@ static std::vector<std::string> describe_character( Character *guy )
         result.push_back( pronoun + " " + _( "is not wearing anything." ) );
     }
     const int visibility_cap = 0;
-    const auto trait_str = guy->visible_mutations( visibility_cap );
+    const auto trait_str = you->visible_mutations( visibility_cap );
     if( !trait_str.empty() ) {
         result.push_back( _( "Traits: " ) + trait_str );
     }
@@ -7247,7 +7410,7 @@ static bool show_photo_selection( player &p, item &it, const std::string &var_na
     }
 
     uilist pmenu;
-    pmenu.text = _( "Photos saved on camera:" );
+    pmenu.text = _( "Saved photos:" );
 
     std::vector<std::string> descriptions;
     std::vector<extended_photo_def> extended_photos;
@@ -7264,6 +7427,20 @@ static bool show_photo_selection( player &p, item &it, const std::string &var_na
         }
     } catch( const JsonError &e ) {
         debugmsg( "Error migrating old photo format: %s", e.c_str() );
+    }
+
+    if( var_name == "EIPC_EXTENDED_PHOTOS" ) {
+        for( auto *file : it.contents.all_items_top() ) {
+            if( !is_digital_file( *file ) ) {
+                continue;
+            }
+            try {
+                item_read_extended_photos( *file, extended_photos, "CAMERA_EXTENDED_PHOTOS", true );
+                item_read_extended_photos( *file, extended_photos, "CAMERA_NPC_PHOTOS", true );
+            } catch( const JsonError &e ) {
+                debugmsg( "Error reading captured photos: %s", e.c_str() );
+            }
+        }
     }
 
     int k = 0;
@@ -7313,6 +7490,7 @@ static bool show_photo_selection( player &p, item &it, const std::string &var_na
         };
 
         scrollable_text( new_win, "", desc.c_str() );
+        apply_photo_viewing_morale( p );
 
     } while( true );
     return true;
@@ -7320,12 +7498,17 @@ static bool show_photo_selection( player &p, item &it, const std::string &var_na
 
 int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
 {
-    enum {c_shot, c_photos, c_monsters, c_upload};
+    migrate_legacy_digital_media( *it );
+    const auto saved_collection = find_camera_photo_collection( *it );
+    auto *collection = saved_collection ? &saved_collection->get() : nullptr;
+    enum {c_shot, c_photos, c_monsters, c_upload, c_wipe};
 
     // CAMERA_NPC_PHOTOS is old save variable
-    bool found_extended_photos = !it->get_var( "CAMERA_NPC_PHOTOS" ).empty() ||
-                                 !it->get_var( "CAMERA_EXTENDED_PHOTOS" ).empty();
-    bool found_monster_photos = !it->get_var( "CAMERA_MONSTER_PHOTOS" ).empty();
+    const auto found_extended_photos = collection &&
+                                       ( !collection->get_var( "CAMERA_NPC_PHOTOS" ).empty() ||
+                                         !collection->get_var( "CAMERA_EXTENDED_PHOTOS" ).empty() );
+    const auto found_monster_photos = collection &&
+                                      !collection->get_var( "CAMERA_MONSTER_PHOTOS" ).empty();
 
     uilist amenu;
     amenu.text = _( "What to do with camera?" );
@@ -7341,12 +7524,17 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
         }
         amenu.addentry( c_upload, true, 'u', _( "Upload photos to memory card" ) );
     }
+    amenu.addentry( c_wipe, true, 'w', _( "Wipe this camera's storage" ) );
 
     amenu.query();
     const int choice = amenu.ret;
 
     if( choice < 0 ) {
         return 0;
+    }
+
+    if( c_wipe == choice ) {
+        return wipe_reader_storage( *p, *it ) ? it->type->charges_to_use() : 0;
     }
 
     if( c_shot == choice ) {
@@ -7373,12 +7561,10 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
         se.variant = "camera_shutter";
         sounds::sound( se );
 
-        for( std::vector<tripoint_bub_ms>::iterator point_it = trajectory.begin();
-             point_it != trajectory.end();
-             ++point_it ) {
-            const auto trajectory_point = *point_it;
-            if( point_it != trajectory.end() ) {
-                const auto next_point = *( point_it + 1 ); // Trajectory ends on last visible tile
+        for( auto index = size_t{ 0 }; index < trajectory.size(); ++index ) {
+            const auto trajectory_point = trajectory[index];
+            if( index + 1 < trajectory.size() ) {
+                const auto next_point = trajectory[index + 1]; // Trajectory ends on last visible tile
                 if( !g->m.sees( p->bub_pos(), next_point, rl_dist( p->bub_pos(), next_point ) + 3 ) ) {
                     p->add_msg_if_player( _( "You have the wrong camera focus." ) );
                     incorrect_focus = true;
@@ -7389,8 +7575,8 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
             }
 
             monster *const mon = g->critter_at<monster>( trajectory_point, true );
-            player *const guy = g->critter_at<player>( trajectory_point );
-            if( mon || guy || trajectory_point == aim_point ) {
+            player *const you = g->critter_at<player>( trajectory_point );
+            if( mon || you || trajectory_point == aim_point ) {
                 int dist = rl_dist( p->bub_pos(), trajectory_point );
 
                 int camera_bonus = it->has_flag( flag_CAMERA_PRO ) ? 10 : 0;
@@ -7426,14 +7612,14 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
                                                            z.type->in_species( HALLUCINATION ) ) ) {
                         p->add_msg_if_player( _( "Strange… there's nothing in the center of picture?" ) );
                     }
-                } else if( guy ) {
-                    if( trajectory_point == aim_point && guy->is_hallucination() ) {
-                        p->add_msg_if_player( _( "Strange… %s's not visible on the picture?" ), guy->name );
+                } else if( you ) {
+                    if( trajectory_point == aim_point && you->is_hallucination() ) {
+                        p->add_msg_if_player( _( "Strange… %s's not visible on the picture?" ), you->name );
                     } else if( !aim_bounds.is_point_inside( trajectory_point ) ) {
                         // take a photo of the monster that's in the way
-                        p->add_msg_if_player( m_warning, _( "%s got in the way of your photo." ), guy->name );
+                        p->add_msg_if_player( m_warning, _( "%s got in the way of your photo." ), you->name );
                         incorrect_focus = true;
-                    } else if( trajectory_point != aim_point ) {  // shoot past guy that will be in photo anyway
+                    } else if( trajectory_point != aim_point ) {  // shoot past someone who will be in photo anyway
                         continue;
                     }
                 }
@@ -7448,10 +7634,13 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
                                            character_vec );
                 photo.quality = photo_quality;
 
+                auto &album = camera_photo_collection( *it );
                 try {
-                    item_read_extended_photos( *it, extended_photos, "CAMERA_EXTENDED_PHOTOS" );
+                    item_read_extended_photos( album, extended_photos, "CAMERA_EXTENDED_PHOTOS" );
+                    item_read_extended_photos( album, extended_photos, "CAMERA_NPC_PHOTOS", true );
+                    album.erase_var( "CAMERA_NPC_PHOTOS" );
                     extended_photos.push_back( photo );
-                    item_write_extended_photos( *it, extended_photos, "CAMERA_EXTENDED_PHOTOS" );
+                    item_write_extended_photos( album, extended_photos, "CAMERA_EXTENDED_PHOTOS" );
                 } catch( const JsonError &e ) {
                     debugmsg( "Error when adding new photo (loaded photos = %i): %s", extended_photos.size(),
                               e.c_str() );
@@ -7499,8 +7688,9 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
                     }
                 }
                 if( !monster_vec.empty() ) {
-                    item_save_monsters( *p, *it, monster_vec, photo_quality );
+                    item_save_monsters( *p, album, monster_vec, photo_quality );
                 }
+                update_camera_photo_collection( *it, static_cast<int>( extended_photos.size() ) );
                 return it->type->charges_to_use();
             }
         }
@@ -7508,7 +7698,7 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
     }
 
     if( c_photos == choice ) {
-        show_photo_selection( *p, *it, "CAMERA_EXTENDED_PHOTOS" );
+        show_photo_selection( *p, *collection, "CAMERA_EXTENDED_PHOTOS" );
         return it->type->charges_to_use();
     }
 
@@ -7517,117 +7707,27 @@ int iuse::camera( player *p, item *it, bool, const tripoint_bub_ms & )
             p->add_msg_if_player( _( "You can't see the camera screen, you're blind." ) );
             return 0;
         }
-        uilist pmenu;
-
-        pmenu.text = _( "Your collection of monsters:" );
-
-        std::vector<mtype_id> monster_photos;
-        std::vector<std::string> descriptions;
-
-        std::istringstream f_mon( it->get_var( "CAMERA_MONSTER_PHOTOS" ) );
-        std::string s;
-        int k = 0;
-        while( getline( f_mon, s, ',' ) ) {
-
-            if( s.empty() ) {
-                continue;
-            }
-
-            monster_photos.emplace_back( s );
-
-            std::string menu_str;
-
-            const monster dummy( monster_photos.back() );
-            menu_str = dummy.name();
-            descriptions.push_back( dummy.type->get_description() );
-
-            getline( f_mon, s, ',' );
-            char *chq = s.data();
-            const int quality = atoi( chq );
-
-            menu_str += " [" + photo_quality_name( quality ) + "]";
-
-            pmenu.addentry( k++, true, -1, menu_str.c_str() );
-        }
-
-        int choice;
-        do {
-            pmenu.query();
-            choice = pmenu.ret;
-
-            if( choice < 0 ) {
-                break;
-            }
-
-            popup( "%s", descriptions[choice].c_str() );
-
-        } while( true );
-
+        show_monster_collection( *p, *collection );
         return it->type->charges_to_use();
     }
 
     if( c_upload == choice ) {
-
         if( p->is_blind() ) {
             p->add_msg_if_player( _( "You can't see the camera screen, you're blind." ) );
             return 0;
         }
-
-        p->moves -= to_moves<int>( 2_seconds );
-
-        avatar *you = p->as_avatar();
-        item *loc = nullptr;
-        if( you != nullptr ) {
-            loc = game_menus::inv::titled_filter_menu( []( const item & it ) {
-                return it.has_flag( flag_MC_MOBILE );
-            }, *you, _( "Insert memory card" ) );
-        }
-        if( !loc ) {
-            p->add_msg_if_player( m_info, _( "You do not have that item!" ) );
-            return it->type->charges_to_use();
-        }
-        item &mc = *loc;
-
-        if( !mc.has_flag( flag_MC_MOBILE ) ) {
-            p->add_msg_if_player( m_info, _( "This is not a compatible memory card." ) );
-            return it->type->charges_to_use();
-        }
-
-        init_memory_card_with_random_stuff( mc );
-
-        if( mc.has_flag( flag_MC_ENCRYPTED ) ) {
-            if( !query_yn( _( "This memory card is encrypted.  Format and clear data?" ) ) ) {
-                return it->type->charges_to_use();
-            }
-        }
-        if( mc.has_flag( flag_MC_HAS_DATA ) ) {
-            if( !query_yn( _( "Are you sure you want to clear the old data on the card?" ) ) ) {
-                return it->type->charges_to_use();
-            }
-        }
-
-        mc.convert( itype_mobile_memory_card );
-        mc.clear_vars();
-        mc.unset_flags();
-        mc.set_flag( flag_MC_HAS_DATA );
-
-        mc.set_var( "MC_MONSTER_PHOTOS", it->get_var( "CAMERA_MONSTER_PHOTOS" ) );
-        mc.set_var( "MC_EXTENDED_PHOTOS", it->get_var( "CAMERA_EXTENDED_PHOTOS" ) );
-        p->add_msg_if_player( m_info,
-                              _( "You upload your photos and monster collection to memory card." ) );
-
-        return it->type->charges_to_use();
+        return export_files_to_storage( *p, *it, collection ) ? it->type->charges_to_use() : 0;
     }
-
-    return it->type->charges_to_use();
+    return 0;
 }
+
 
 int iuse::ehandcuffs( player *p, item *it, bool t, const tripoint_bub_ms &pos )
 {
 
     if( t ) {
 
-        if( g->m.has_flag( "SWIMMABLE", pos.xy() ) ) {
+        if( g->m.has_flag( TFLAG_SWIMMABLE, pos ) ) {
             it->unset_flag( flag_NO_UNWIELD );
             it->ammo_unset();
             it->deactivate();
@@ -7670,7 +7770,7 @@ int iuse::ehandcuffs( player *p, item *it, bool t, const tripoint_bub_ms &pos )
             }
         }
 
-        if( calendar::once_every( 1_minutes ) ) {
+        if( action_time_scale::once_every_this_tick( 1_minutes ) ) {
             sound_event se;
             se.origin = p->bub_pos();
             se.volume = 70;
@@ -7732,7 +7832,7 @@ int iuse::ehandcuffs( player *p, item *it, bool t, const tripoint_bub_ms &pos )
 int iuse::foodperson( player *p, item *it, bool t, const tripoint_bub_ms &pos )
 {
     if( t ) {
-        if( calendar::once_every( 1_minutes ) ) {
+        if( action_time_scale::once_every_this_tick( 1_minutes ) ) {
             const SpeechBubble &speech = get_speech( "foodperson_mask" );
             sound_event se;
             se.origin = pos;
@@ -7747,7 +7847,7 @@ int iuse::foodperson( player *p, item *it, bool t, const tripoint_bub_ms &pos )
     }
 
     time_duration shift = time_duration::from_turns( it->magazine_current()->ammo_remaining() *
-                          it->type->tool->turns_per_charge - it->type->tool->turns_active );
+                          it->type->tool->turns_per_charge - it->turns_active );
 
     p->add_msg_if_player( m_info, _( "Your HUD lights-up: \"Your shift ends in %s\"." ),
                           to_string( shift ) );
@@ -7898,9 +7998,7 @@ static void emit_radio_signal( player &p, const flag_id &signal )
         return VisitResponse::NEXT;
     };
 
-    int z_min = g->m.has_zlevels() ? -OVERMAP_DEPTH : 0;
-    int z_max = g->m.has_zlevels() ? OVERMAP_HEIGHT : 0;
-    for( int zlev = z_min; zlev <= z_max; zlev++ ) {
+    for( int zlev = -OVERMAP_DEPTH; zlev <= OVERMAP_HEIGHT; zlev++ ) {
         for( auto loc : g->m.points_on_zlevel( zlev ) ) {
             // Items on ground
             map_cursor mc( loc );
@@ -8038,18 +8136,17 @@ int iuse::radiocontrol( player *p, item *it, bool t, const tripoint_bub_ms & )
 static bool hackveh( player &p, item &it, vehicle &veh )
 {
     if( !veh.is_locked || !veh.has_security_working() ) {
+        // In the event something causes a vehicle to have non-working security but still count as locked.
+        veh.is_locked = false;
         return true;
     }
-    const auto advanced = !veh.get_avail_parts( "REMOTE_CONTROLS" ).empty();
-    if( advanced && veh.is_alarm_on ) {
+    if( veh.is_alarm_on ) {
         p.add_msg_if_player( m_bad, _( "This vehicle's security system has locked you out!" ) );
         return false;
     }
-
-    /** @EFFECT_INT increases chance of bypassing vehicle security system */
-
-    /** @EFFECT_COMPUTER increases chance of bypassing vehicle security system */
-    int roll = dice( p.get_skill_level( skill_computer ) + 2, p.int_cur ) - ( advanced ? 50 : 25 );
+    auto hacker = success_chance::hacker{ .computer = p.get_skill_level( skill_computer ), .intelligence = p.int_cur };
+    const auto roll = success_chance::vehicle_hack( hacker );
+    hacker.best = true;
     int effort = 0;
     bool success = false;
     if( roll < -20 ) { // Really bad rolls will trigger the alarm before you know it exists
@@ -8062,14 +8159,16 @@ static bool hackveh( player &p, item &it, vehicle &veh )
         success = true;
     }
 
-    if( effort == 0 && !query_yn( _( "Try to hack this car's security system?" ) ) ) {
+    if( effort == 0 && !query_yn( success_chance::vehicle_hack( hacker ) < 0 ?
+                                  _( "Your computer skill and intelligence are too low to ever bypass this car's security system.  Try anyway?" )
+                                  : _( "Try to hack this car's security system?" ) ) ) {
         // Scanning for security systems isn't free
         p.moves -= to_moves<int>( 1_seconds );
         it.charges -= 1;
         return false;
     }
 
-    p.practice( skill_computer, advanced ? 10 : 3 );
+    p.practice( skill_computer, 10 );
     if( roll < -10 ) {
         effort = rng( 4, 8 );
         p.add_msg_if_player( m_bad, _( "You waste some time, but fail to affect the security system." ) );
@@ -8085,26 +8184,24 @@ static bool hackveh( player &p, item &it, vehicle &veh )
 
     p.moves -= to_moves<int>( time_duration::from_seconds( effort ) );
     it.charges -= effort;
-    if( success && advanced ) { // Unlock controls, but only if they're drive-by-wire
+    if( success ) { // Unlock controls
         veh.is_locked = false;
     }
     return success;
 }
 
-static vehicle *pickveh( const tripoint_bub_ms &center, bool advanced )
+static vehicle *pickveh( const tripoint_bub_ms &/*center*/ )
 {
-    static const std::string ctrl = "CTRL_ELECTRONIC";
-    static const std::string advctrl = "REMOTE_CONTROLS";
+    static const std::string ctrl = "REMOTE_CONTROLS";
     uilist pmenu;
     pmenu.title = _( "Select vehicle to access" );
     std::vector< vehicle * > vehs;
 
     for( auto &veh : g->m.get_vehicles() ) {
         auto &v = veh.v;
-        if( rl_dist( center, v->bub_ms_location() ) < 40 &&
+        if( g->m.inbounds( v->bub_ms_location() ) &&
             v->fuel_left( itype_battery, true ) > 0 &&
-            ( !v->get_avail_parts( advctrl ).empty() ||
-              ( !advanced && !v->get_avail_parts( ctrl ).empty() ) ) ) {
+            !v->get_avail_parts( ctrl ).empty() ) {
             vehs.push_back( v );
         }
     }
@@ -8138,8 +8235,10 @@ int iuse::remoteveh( player *p, item *it, bool t, const tripoint_bub_ms &pos )
     if( t ) {
         bool stop = false;
         if( !it->units_sufficient( *p ) ) {
+            // We don't want it to deactivate because revert already handles that.
             p->add_msg_if_player( m_bad, _( "The remote control's battery goes dead." ) );
-            stop = true;
+            g->setremoteveh( nullptr );
+            g->u.view_offset = tripoint_rel_ms::zero();
         } else if( remote == nullptr ) {
             p->add_msg_if_player( _( "Lost contact with the vehicle." ) );
             stop = true;
@@ -8150,41 +8249,66 @@ int iuse::remoteveh( player *p, item *it, bool t, const tripoint_bub_ms &pos )
         if( stop ) {
             it->deactivate();
             g->setremoteveh( nullptr );
+            g->u.view_offset = tripoint_rel_ms::zero();
         }
 
         return it->type->charges_to_use();
     }
 
     bool controlling = it->is_active() && remote != nullptr;
-    int choice = uilist( _( "What to do with remote vehicle control:" ), {
-        controlling ? _( "Stop controlling the vehicle." ) : _( "Take control of a vehicle." ),
-        _( "Execute one vehicle action" )
-    } );
 
-    if( choice < 0 || choice > 1 ) {
+    int choice = -1;
+    if( controlling ) {
+        choice = uilist( _( "What to do with remote vehicle control:" ), {
+            _( "Stop controlling the vehicle." ),
+            _( "Execute one vehicle action" ), _( "Examine vehicle" )
+        } );
+    } else {
+        choice = uilist( _( "What to do with remote vehicle control:" ), {
+            _( "Take control of a vehicle." ),
+            _( "Execute one vehicle action" )
+        } );
+    }
+
+    if( choice < 0 || choice > 2 || ( choice > 1 && !controlling ) ) {
         return 0;
     }
 
     if( choice == 0 && controlling ) {
         it->deactivate();
+        if( remote->velocity == 0 && remote->engine_on && !remote->is_flying_in_air() ) {
+            remote->stop_engines();
+        }
+        if( remote->has_part( "CAMERA" ) && remote->has_part( "CAMERA_CONTROL" ) ) {
+            remote->camera_on = false;
+        }
+        remote->enable_refresh();
         g->setremoteveh( nullptr );
+        g->u.view_offset = tripoint_rel_ms::zero();
         return 0;
     }
 
     const auto p2 = g->u.view_offset.xy();
 
-    vehicle *veh = pickveh( pos, choice == 0 );
+    vehicle *veh = remote;
 
-    if( veh == nullptr ) {
-        return 0;
-    }
+    if( !controlling ) {
+        veh = pickveh( pos );
+        if( veh == nullptr ) {
+            return 0;
+        }
 
-    if( !hackveh( *p, *it, *veh ) ) {
-        return 0;
+        if( !hackveh( *p, *it, *veh ) ) {
+            return 0;
+        }
     }
+    const auto rctrl_parts = veh->get_avail_parts( "REMOTE_CONTROLS" );
 
     if( choice == 0 ) {
         if( g->u.has_trait( trait_WAYFARER ) ) {
+            add_msg( m_info,
+                     _( "Despite using a controller, you still refuse to take control of this vehicle." ) );
+        } else if( g->u.has_trait( trait_WAYFARER_SELF ) && veh->type != vproto_id( "none" ) ) {
             add_msg( m_info,
                      _( "Despite using a controller, you still refuse to take control of this vehicle." ) );
         } else {
@@ -8194,19 +8318,38 @@ int iuse::remoteveh( player *p, item *it, bool t, const tripoint_bub_ms &pos )
             if( !veh->engine_on ) {
                 veh->start_engines();
             }
+            if( veh->has_part( "CAMERA" ) && veh->has_part( "CAMERA_CONTROL" ) ) {
+                veh->camera_on = true;
+            }
         }
     } else if( choice == 1 ) {
-        const auto rctrl_parts = veh->get_avail_parts( "REMOTE_CONTROLS" );
+        if( !controlling ) {
+            it->activate();
+            g->setremoteveh( veh );
+        }
         // Revert to original behavior if we can't find remote controls.
         if( rctrl_parts.empty() ) {
             veh->use_controls( tripoint_bub_ms( pos ) );
         } else {
             veh->use_controls( tripoint_bub_ms( rctrl_parts.begin()->pos() ) );
         }
+        if( !controlling ) {
+            it->deactivate();
+            g->setremoteveh( nullptr );
+            g->u.view_offset = tripoint_rel_ms::zero();
+            return it->type->charges_to_use();
+        }
+    } else if( choice == 2 ) {
+        // Revert to original behavior if we can't find remote controls.
+        g->exam_vehicle( *remote );
     }
 
     g->u.view_offset.x() = p2.x();
     g->u.view_offset.y() = p2.y();
+    if( !rctrl_parts.empty() ) {
+        g->u.view_offset = rctrl_parts.begin()->pos() - g->u.bub_pos();
+    }
+
     return it->type->charges_to_use();
 }
 
@@ -8231,7 +8374,7 @@ static tripoint_abs_ms process_map_connection( const Character *who, cable_state
         return tripoint_abs_ms_min;
     }
     map &here = get_map();
-    const auto posp = here.bub_to_abs( *posp_ );
+    const auto posp = bub_to_abs( *posp_ );
 
     switch( state ) {
         case state_vehicle: {
@@ -8327,7 +8470,7 @@ static void set_cable_active( player *const who, item *const it,
     data.set_vars( it );
     it->activate();
     it->attempt_detach( [&who]( detached_ptr<item> &&e ) {
-        return item::process( std::move( e ), who, who->bub_pos(), false );
+        return item::process( std::move( e ), who, who->bub_pos(), false, 1 );
     } );
     who->mod_moves( -15 );
 };
@@ -8670,7 +8813,6 @@ int iuse::weather_tool( player *p, item *it, bool, const tripoint_bub_ms & )
     /* Possibly used twice. Worth spending the time to precalculate. */
     const auto player_local_temp = weather.get_temperature( p->abs_pos() );
 
-    map &here = get_map();
     if( it->typeId() == itype_weather_reader ) {
         p->add_msg_if_player( m_neutral, _( "The %s's monitor slowly outputs the data…" ),
                               it->tname() );
@@ -8686,7 +8828,7 @@ int iuse::weather_tool( player *p, item *it, bool, const tripoint_bub_ms & )
         // TODO: Don't output air temp if we aren't near air
         if( g->m.has_flag( TFLAG_SWIMMABLE, p->bub_pos() ) ) {
             const units::temperature water_temp = weather.get_cur_weather_gen().get_water_temperature(
-                    tripoint_abs_ms( here.bub_to_abs( p->bub_pos() ) ),
+                    tripoint_abs_ms( p->abs_pos() ),
                     calendar::turn, calendar::config, g->get_seed() );
             p->add_msg_if_player( m_neutral, _( "Water temperature: %s." ),
                                   print_temperature( water_temp ) );
@@ -8726,23 +8868,30 @@ int iuse::weather_tool( player *p, item *it, bool, const tripoint_bub_ms & )
         }
     }
     if( it->has_flag( flag_WINDMETER ) ) {
-        int vehwindspeed = 0;
+        auto vehwindspeed = units::speed{};
         if( optional_vpart_position vp = g->m.veh_at( p->bub_pos() ) ) {
-            vehwindspeed = std::lround( cmps_to_mps( std::abs( vp->vehicle().velocity ) ) * 2.23694 );
+            vehwindspeed = units::from_meters_per_second( cmps_to_mps( std::abs( vp->vehicle().velocity ) ) );
         }
         const oter_id &cur_om_ter = get_overmapbuffer( p->get_dimension() ).ter( p->abs_omt_pos() );
-        /* windpower defined in internal velocity units (=.01 mph) */
-        const double windpower = 100 * get_local_windpower( weather.windspeed + vehwindspeed, cur_om_ter,
-                                 p->abs_pos(), weather.winddirection, g->is_sheltered( p->bub_pos() ) );
-        const int windpower_vehicle_units = std::lround( windpower * 0.44704 );
+        const auto windpower = get_local_windpower( {
+            .windpower = weather.windspeed + vehwindspeed,
+            .omter = cur_om_ter,
+            .location = p->abs_pos(),
+            .winddirection = weather.winddirection,
+            .sheltered = g->is_sheltered( p->bub_pos() ),
+        } );
+        const auto windpower_vehicle_units = static_cast<int>( std::lround( 100 *
+                                             units::to_meters_per_second( windpower ) ) );
         std::string dirstring = get_dirstring( weather.winddirection );
+        const auto windchill = get_local_windchill( {
+            .temperature_f = static_cast<double>( units::to_fahrenheit( weatherPoint.temperature ) ),
+            .humidity = weatherPoint.humidity,
+            .wind = windpower,
+        } );
         p->add_msg_if_player( m_neutral, _( "Wind: %.1f %2$s from the %3$s.\nFeels like: %4$s." ),
                               convert_velocity( windpower_vehicle_units, VU_VEHICLE ),
-                              velocity_units( VU_VEHICLE ), dirstring, print_temperature(
-                                  get_local_windchill( units::to_fahrenheit( weatherPoint.temperature ),
-                                          weatherPoint.humidity,
-                                          windpower / 100 ) +
-                                  units::to_fahrenheit( player_local_temp ) ) );
+                              velocity_units( VU_VEHICLE ), dirstring,
+                              print_temperature( windchill + units::to_fahrenheit( player_local_temp ) ) );
     }
 
     return 0;
@@ -8827,7 +8976,7 @@ int item::contain_monster( const tripoint_bub_ms &target )
     set_var( "name", string_format( _( "%s holding %s" ), type->nname( 1 ),
                                     f.type->nname() ) );
     // Need to add the weight of the empty container because item::weight uses the "weight" variable directly.
-    set_var( "weight", to_milligram( type->weight + f.get_weight() ) );
+    set_var( "weight", to_milligram( type->weight + f.get_weight() + f.get_carried_weight() ) );
     g->remove_zombie( f );
     return 0;
 }
@@ -8924,10 +9073,6 @@ int iuse::capture_monster_act( player *p, item *it, bool, const tripoint_bub_ms 
 
 int iuse::ladder( player *p, item *, bool, const tripoint_bub_ms & )
 {
-    if( !g->m.has_zlevels() ) {
-        debugmsg( "Ladder can't be used in non-z-level mode" );
-        return 0;
-    }
     if( p->is_mounted() ) {
         p->add_msg_if_player( m_info, _( "You cannot do that while mounted." ) );
         return 0;
@@ -9017,7 +9162,9 @@ int iuse::craft( player *p, item *it, bool, const tripoint_bub_ms & )
                          it->get_cached_tool_selections(),
                          it->get_var( "craft_tools_fully_prepaid", 0 ) == 1
                      );
-        p->assign_activity( std::make_unique<player_activity>( std::move( actor ) ) );
+        auto craft_activity = std::make_unique<player_activity>( std::move( actor ) );
+        craft_activity->targets.emplace_back( it );
+        p->assign_activity( std::move( craft_activity ) );
     }
 
     return 0;
@@ -9146,7 +9293,7 @@ int iuse::toggle_ups_charging( player *p, item *it, bool, const tripoint_bub_ms 
 
 int iuse::report_grid_charge( player *p, item *, bool, const tripoint_bub_ms &pos )
 {
-    const tripoint_abs_ms pos_abs( get_map().bub_to_abs( pos ) );
+    const tripoint_abs_ms pos_abs( bub_to_abs( pos ) );
     const distribution_grid &gr = get_distribution_grid_tracker().grid_at( pos_abs );
     const int amt = gr.get_resource();
     const auto stat = gr.get_power_stat();
@@ -9175,8 +9322,7 @@ int iuse::report_grid_charge( player *p, item *, bool, const tripoint_bub_ms &po
 
 int iuse::report_grid_connections( player *p, item *, bool, const tripoint_bub_ms &pos )
 {
-    tripoint_abs_omt pos_abs = project_to<coords::omt>( tripoint_abs_ms( get_map().bub_to_abs(
-                                   pos ) ) );
+    tripoint_abs_omt pos_abs = project_to<coords::omt>( tripoint_abs_ms( bub_to_abs( pos ) ) );
     std::vector<tripoint_rel_omt> connections = get_overmapbuffer(
                 p->get_dimension() ).electric_grid_connectivity_at(
                 pos_abs );
@@ -9203,7 +9349,7 @@ int iuse::report_grid_connections( player *p, item *, bool, const tripoint_bub_m
 auto iuse::report_fluid_grid_connections( player *p, item *, bool,
         const tripoint_bub_ms &pos ) -> int
 {
-    const auto pos_abs = project_to<coords::omt>( tripoint_abs_ms( get_map().bub_to_abs( pos ) ) );
+    const auto pos_abs = project_to<coords::omt>( tripoint_abs_ms( bub_to_abs( pos ) ) );
     const auto connections = fluid_grid::grid_connectivity_at( pos_abs );
     const auto fluid_stats = fluid_grid::storage_stats_at( pos_abs );
 
@@ -9246,8 +9392,7 @@ auto iuse::report_fluid_grid_connections( player *p, item *, bool,
 
 int iuse::modify_grid_connections( player *p, item *it, bool, const tripoint_bub_ms &pos )
 {
-    tripoint_abs_omt pos_abs = project_to<coords::omt>( tripoint_abs_ms( get_map().bub_to_abs(
-                                   pos ) ) );
+    tripoint_abs_omt pos_abs = project_to<coords::omt>( tripoint_abs_ms( bub_to_abs( pos ) ) );
     std::vector<tripoint_rel_omt> connections = get_overmapbuffer(
                 p->get_dimension() ).electric_grid_connectivity_at(
                 pos_abs );
@@ -9349,7 +9494,7 @@ int iuse::modify_grid_connections( player *p, item *it, bool, const tripoint_bub
 auto iuse::modify_fluid_grid_connections( player *p, item *it, bool,
         const tripoint_bub_ms &pos ) -> int
 {
-    const auto pos_abs = project_to<coords::omt>( tripoint_abs_ms( get_map().bub_to_abs( pos ) ) );
+    const auto pos_abs = project_to<coords::omt>( tripoint_abs_ms( bub_to_abs( pos ) ) );
     const auto connections = fluid_grid::grid_connectivity_at( pos_abs );
 
     uilist ui;
@@ -9502,9 +9647,19 @@ int use_function::call( player &p, item &it, bool active, const tripoint_bub_ms 
 int iuse::bullet_vibe_on( player *p, item *it, bool t, const tripoint_bub_ms & )
 {
     if( t ) { // Normal use
-        if( p->has_item( *it ) ) {
+        if( p->get_fatigue() > fatigue_levels::dead_tired ) {
+
+            std::string active_item = it->typeId().str();
+            std::string base_item = active_item.erase( active_item.rfind( '_' ) );
+
+            p->add_msg_if_player( _( "You're too tired for a good time. You shut off your %s." ),
+                                  it->display_name() );
+            it->convert( itype_id( base_item ) );
+            it->deactivate();
+
+        } else if( p->has_item( *it ) ) {
             // Only triggers every 1 minute so that fatigue isn't ridiculous
-            if( calendar::once_every( 1_minutes ) ) {
+            if( action_time_scale::once_every_this_tick( 2_minutes ) ) {
                 p->add_morale( MORALE_FEELING_GOOD, 1, 30, 20_minutes, 10_minutes, true );
                 p->mod_fatigue( 1 );
             }

@@ -14,7 +14,7 @@
 
 #include "animation.h"
 #include "avatar.h"
-#include "bodypart.h"
+#include "game/bodypart.h"
 #include "calendar.h"
 #if defined(TILES)
 #   include "cata_tiles.h"
@@ -22,15 +22,15 @@
 #endif // TILES
 #include "cata_utility.h" // for normal_cdf
 #include "creature.h"
-#include "damage.h"
+#include "game/damage.h"
 #include "debug.h"
 #include "dispersion.h"
 #include "enums.h"
 #include "explosion_queue.h"
 #include "game.h"
 #include "item.h"
-#include "line.h"
-#include "map.h"
+#include "math/line.h"
+#include "map/map.h"
 #include "map_iterator.h"
 #include "messages.h"
 #include "monster.h"
@@ -43,8 +43,8 @@
 #include "trap.h"
 #include "type_id.h"
 #include "units.h"
+#include "vehicle/vpart_position.h"
 #include "visitable.h"
-#include "vpart_position.h"
 
 static const ammo_effect_str_id ammo_effect_ACT_ON_RANGED_HIT( "ACT_ON_RANGED_HIT" );
 static const ammo_effect_str_id ammo_effect_BOUNCE( "BOUNCE" );
@@ -65,6 +65,7 @@ static const ammo_effect_str_id ammo_effect_STREAM( "STREAM" );
 static const ammo_effect_str_id ammo_effect_STREAM_BIG( "STREAM_BIG" );
 static const ammo_effect_str_id ammo_effect_TANGLE( "TANGLE" );
 static const ammo_effect_str_id ammo_effect_THROWN( "THROWN" );
+static const ammo_effect_str_id ammo_effect_WIDE( "WIDE" );
 
 static const efftype_id effect_tied( "tied" );
 
@@ -179,7 +180,7 @@ void drop_or_embed_projectile( dealt_projectile_attack &attack )
         }
         if( proj.has_effect( ammo_effect_ACT_ON_RANGED_HIT ) ) {
             // Don't drop if it exploded
-            drop = item::process( std::move( drop ), nullptr, attack.end_point, true );
+            drop = item::process( std::move( drop ), nullptr, attack.end_point, true, 1 );
         }
 
         map &here = get_map();
@@ -317,7 +318,7 @@ auto projectile_attack( const projectile &proj_arg, const tripoint_bub_ms &sourc
     Creature *target_critter = g->critter_at( target_arg );
     map &here = get_map();
     const auto target_size = target_critter != nullptr ?
-                             target_critter->ranged_target_size() :
+                             target_critter->ranged_target_size( proj_arg.has_effect( ammo_effect_WIDE ) ) :
                              here.inbounds( target_arg ) ? here.ranged_target_size( target_arg ) : 0.0;
     projectile_attack_aim const aim = projectile_attack_roll( dispersion, range, target_size );
 
@@ -350,9 +351,6 @@ auto projectile_attack( const projectile &proj_arg, const tripoint_bub_ms &sourc
     const bool do_draw_line = proj.has_effect( ammo_effect_DRAW_AS_LINE ) ||
                               get_option<bool>( "BULLETS_AS_LASERS" );
     const bool null_source = proj.has_effect( ammo_effect_NULL_SOURCE );
-    // Determines whether it can penetrate obstacles
-    const bool is_bullet = proj_arg.speed >= 200 &&
-                           !proj.has_effect( ammo_effect_NO_PENETRATE_OBSTACLES );
 
     const auto is_thrown = proj.has_effect( ammo_effect_THROWN );
     const auto *thrown_item = proj.get_drop();
@@ -576,7 +574,7 @@ auto projectile_attack( const projectile &proj_arg, const tripoint_bub_ms &sourc
         if( critter != nullptr && tp != target_arg ) {
             // Unintentional hit
             cur_missed_by = std::max( rng_float( 0.1, 1.5 - aim.missed_by ) /
-                                      critter->ranged_target_size(), 0.4 );
+                                      critter->ranged_target_size( proj.has_effect( ammo_effect_WIDE ) ), 0.4 );
         }
 
         if( here.obstructed_by_vehicle_rotation( prev_point, tp ) ) {
@@ -598,6 +596,10 @@ auto projectile_attack( const projectile &proj_arg, const tripoint_bub_ms &sourc
             }
         }
 
+        // If the target's in a vehicle and we're at a different height, hit the vehicle instead, unless you're firing down into a roof-less vehicle.
+        const bool z_level_vehicle = here.veh_at( tp ) && ( source.z() < tp.z() || ( source.z() > tp.z() &&
+                                     here.veh_at( tp )->part_with_feature( "ROOF", true ) ) );
+
         // Penalize damage and/or range on overpenetration.
         auto apply_overpenetration_penalty = [&]( bool modify_damage ) {
             traj_len *= overpenetration_modifier;
@@ -609,7 +611,7 @@ auto projectile_attack( const projectile &proj_arg, const tripoint_bub_ms &sourc
             }
         };
 
-        if( critter != nullptr && cur_missed_by < 1.0 ) {
+        if( critter != nullptr && cur_missed_by < 1.0 && !z_level_vehicle ) {
             if( in_veh != nullptr && veh_pointer_or_null( here.veh_at( tp ) ) == in_veh &&
                 critter->is_player() ) {
                 // Turret either was aimed by the player (who is now ducking) and shoots from above
@@ -635,7 +637,8 @@ auto projectile_attack( const projectile &proj_arg, const tripoint_bub_ms &sourc
                     here.add_splatter_trail( critter->bloodType(), tp, dest );
                 }
                 sfx::do_projectile_hit( *attack.hit_critter );
-                has_momentum = proj.impact.total_damage() > 0 && is_bullet;
+                has_momentum = proj.impact.total_damage() > 0 &&
+                               !proj.has_effect( ammo_effect_NO_PENETRATE_OBSTACLES );
 
                 apply_overpenetration_penalty( is_projectile_modify_overpenetration );
                 // Force embed based on damage after overpenetration penalties
@@ -692,9 +695,15 @@ auto projectile_attack( const projectile &proj_arg, const tripoint_bub_ms &sourc
         apply_net_tangle_aoe( tp );
     }
 
-    apply_ammo_effects( tp, proj.get_ammo_effects(), origin );
+    // If you fire a round into a wall right next to you, point of impact will be shifted to shooter's position, resulting in a normally-unobtainable distance of zero.
+    // Don't check if arming distance is zero so ammo that's always supposed to explode will do so in that situation.
+    const bool suppress_explosion = rl_dist( source, tp ) <= proj.arming_dist && proj.arming_dist > 0;
+    if( suppress_explosion && g->u.sees( tp ) ) {
+        add_msg( m_warning, _( "The projectile was too close to detonate!" ) );
+    }
+    apply_ammo_effects( tp, proj.get_ammo_effects(), origin, suppress_explosion );
     const auto &expl = proj.get_custom_explosion();
-    if( expl ) {
+    if( expl && !suppress_explosion ) {
         explosion_handler::explosion( tp, expl, origin );
     }
 

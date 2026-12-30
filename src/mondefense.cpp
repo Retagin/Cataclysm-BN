@@ -1,5 +1,35 @@
 #include "mondefense.h"
 
+#include "avatar.h"
+#include "ballistics.h"
+#include "game/bodypart.h"
+#include "creature.h"
+#include "creature_tracker.h"
+#include "game/damage.h"
+#include "dispersion.h"
+#include "effect.h"
+#include "enums.h"
+#include "game.h"
+#include "gun_mode.h"
+#include "item.h"
+#include "math/line.h"
+#include "map/map.h"
+#include "map_iterator.h"
+#include "mattack_actors.h"
+#include "mattack_common.h"
+#include "messages.h"
+#include "monster.h"
+#include "mtype.h"
+#include "npc.h"
+#include "player.h"
+#include "math/point.h"
+#include "projectile.h"
+#include "rng.h"
+#include "sounds.h"
+#include "utils/string_id.h"
+#include "translations.h"
+#include "type_id.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <list>
@@ -9,36 +39,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-#include "avatar.h"
-#include "ballistics.h"
-#include "bodypart.h"
-#include "creature.h"
-#include "creature_tracker.h"
-#include "damage.h"
-#include "effect.h"
-#include "game.h"
-#include "map.h"
-#include "map_iterator.h"
-#include "dispersion.h"
-#include "enums.h"
-#include "gun_mode.h"
-#include "item.h"
-#include "line.h"
-#include "mattack_actors.h"
-#include "mattack_common.h"
-#include "messages.h"
-#include "monster.h"
-#include "mtype.h"
-#include "npc.h"
-#include "player.h"
-#include "point.h"
-#include "projectile.h"
-#include "rng.h"
-#include "sounds.h"
-#include "string_id.h"
-#include "translations.h"
-#include "type_id.h"
 
 static const ammo_effect_str_id ammo_effect_DRAW_AS_LINE( "DRAW_AS_LINE" );
 static const ammo_effect_str_id ammo_effect_NO_DAMAGE_SCALING( "NO_DAMAGE_SCALING" );

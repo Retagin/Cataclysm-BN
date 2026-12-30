@@ -1,5 +1,196 @@
 #include "game.h"
 
+#include "event/achievement.h"
+#include "action.h"
+#include "action_time_scale.h"
+#include "active_tile_data_def.h"
+#include "activity_actor.h"
+#include "activity_actor_definitions.h"
+#include "activity_handlers.h"
+#include "activity_time_cadence.h"
+#include "activity_type.h"
+#include "armor_layers.h"
+#include "artifact.h"
+#include "auto_note.h"
+#include "auto_pickup.h"
+#include "avatar.h"
+#include "avatar_action.h"
+#include "avatar_functions.h"
+#include "utils/batch_turns.h"
+#include "bionics.h"
+#include "game/bodypart.h"
+#include "cached_options.h"
+#include "calendar.h"
+#include "cata_cartesian_product.h"
+#include "cata_utility.h"
+#include "catacharset.h"
+#include "catalua_bindings_coords_common.h"
+#include "catalua_hooks.h"
+#include "catalua_sol.h"
+#include "character.h"
+#include "character_display.h"
+#include "character_functions.h"
+#include "character_martial_arts.h"
+#include "character_turn.h"
+#include "clzones.h"
+#include "color.h"
+#include "computer_session.h"
+#include "construction.h"
+#include "craft/construction_group.h"
+#include "coordinates.h"
+#include "crafting.h"
+#include "creature_throw.h"
+#include "creature_tracker.h"
+#include "cursesport.h"
+#include "game/damage.h"
+#include "debug.h"
+#include "utils/dependency_tree.h"
+#include "diary.h"
+#include "distraction_manager.h"
+#include "distribution_grid.h"
+#include "item/drop_token.h"
+#include "editmap.h"
+#include "enchantments/enchantment_vision.h"
+#include "enums.h"
+#include "event/event.h"
+#include "event/event_bus.h"
+#include "explosion_queue.h"
+#include "faction.h"
+#include "filesystem.h"
+#include "fire_spread_loader.h"
+#include "flag.h"
+#include "game/flag_trait.h"
+#include "fluid_grid.h"
+#include "fstream_utils.h"
+#include "game/monster_food_lure.h"
+#include "game_constants.h"
+#include "game_inventory.h"
+#include "game_ui.h"
+#include "game/gamemode.h"
+#include "gates.h"
+#include "item/harvest.h"
+#include "help.h"
+#include "iexamine.h"
+#include "init.h"
+#include "input.h"
+#include "int_id.h"
+#include "inventory.h"
+#include "item.h"
+#include "item_category.h"
+#include "item_contents.h"
+#include "item_functions.h"
+#include "item/item_stack.h"
+#include "itype.h"
+#include "iuse.h"
+#include "iuse_actor.h"
+#include "json.h"
+#include "event/kill_tracker.h"
+#include "math/line.h"
+#include "game/live_view.h"
+#include "loading_ui.h"
+#include "location_vector.h"
+#include "locations.h"
+#include "magic/magic.h"
+#include "map/field.h"
+#include "map/field_type.h"
+#include "map/auto_forage.h"
+#include "map/lightmap.h"
+#include "map/map.h"
+#include "map/map_selector.h"
+#include "map/mapbuffer.h"
+#include "map/mapbuffer_registry.h"
+#include "map/mapdata.h"
+#include "map/submap.h"
+#include "map/submap_fields.h"
+#include "map/utils/map_functions.h"
+#include "map_item_stack.h"
+#include "map_iterator.h"
+#include "map_memory.h"
+#include "utils/mapsharing.h"
+#include "event/memorial_logger.h"
+#include "memory_fast.h"
+#include "messages.h"
+#include "game/mission.h"
+#include "mod_manager.h"
+#include "monattack.h"
+#include "monexamine.h"
+#include "game/monfaction.h"
+#include "game/monster_plans.h"
+#include "monster.h"
+#include "monster_action.h"
+#include "monster_evolution/monster_evolution.h"
+#include "game/monster_hallucination.h"
+#include "monster_plan.h"
+#include "monstergenerator.h"
+#include "morale_types.h"
+#include "mtype.h"
+#include "mutation.h"
+#include "npc.h"
+#include "npc_class.h"
+#include "options.h"
+#include "output.h"
+#include "overmap/omdata.h"
+#include "overmap/overmap.h"
+#include "overmap/overmap_ui.h"
+#include "overmap/overmapbuffer.h"
+#include "overmap/overmapbuffer_registry.h"
+#include "panels.h"
+#include "utils/path_info.h"
+#include "pathfinding.h"
+#include "pickup.h"
+#include "player.h"
+#include "player_activity.h"
+#include "point_float.h"
+#include "popup.h"
+#include "profession.h"
+#include "profile.h"
+#include "ranged.h"
+#include "recipe.h"
+#include "craft/recipe_dictionary.h"
+#include "ret_val.h"
+#include "replay/replay.h"
+#include "rng.h"
+#include "rot.h"
+#include "safemode_ui.h"
+#include "salvage.h"
+#include "scenario.h"
+#include "scent_map.h"
+#include "scores_ui.h"
+#include "sdltiles.h"
+#include "sounds.h"
+#include "start_location.h"
+#include "event/stats_tracker.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
+#include "string_input_popup.h"
+#include "utils/string_utils.h"
+#include "thread_pool.h"
+#include "math/tileray.h"
+#include "timed_event.h"
+#include "translations.h"
+#include "trap.h"
+#include "travel/travel_destination.h"
+#include "type_id.h"
+#include "ui.h"
+#include "ui_manager.h"
+#include "uistate.h"
+#include "units.h"
+#include "units/units_utility.h"
+#include "utils/pit_trap_helpers.h"
+#include "value_ptr.h"
+#include "vehicle/veh_interact.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_grab.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
+#include "vehicle/vpart_range.h"
+#include "utils/wcwidth.h"
+#include "weather/weather.h"
+#include "world.h"
+#include "game/world_type.h"
+#include "worldfactory.h"
+
 #include <algorithm>
 #include <bitset>
 #include <cassert>
@@ -19,6 +210,7 @@
 #include <locale>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <numeric>
 #include <queue>
 #include <ranges>
@@ -32,182 +224,6 @@
 #include <utility>
 #include <vector>
 
-#include "achievement.h"
-#include "action.h"
-#include "activity_time_cadence.h"
-#include "activity_actor.h"
-#include "activity_actor_definitions.h"
-#include "activity_handlers.h"
-#include "activity_type.h"
-#include "armor_layers.h"
-#include "artifact.h"
-#include "auto_note.h"
-#include "auto_pickup.h"
-#include "avatar.h"
-#include "avatar_action.h"
-#include "avatar_functions.h"
-#include "batch_turns.h"
-#include "bionics.h"
-#include "bodypart.h"
-#include "calendar.h"
-#include "catalua_bindings_coords_common.h"
-#include "cata_cartesian_product.h"
-#include "cata_utility.h"
-#include "catalua_hooks.h"
-#include "catalua_sol.h"
-#include "cached_options.h"
-#include "catacharset.h"
-#include "character.h"
-#include "character_display.h"
-#include "character_functions.h"
-#include "character_martial_arts.h"
-#include "character_turn.h"
-#include "clzones.h"
-#include "color.h"
-#include "computer_session.h"
-#include "construction.h"
-#include "construction_group.h"
-#include "coordinates.h"
-#include "crafting.h"
-#include "creature_tracker.h"
-#include "monster.h"
-#include "monster_action.h"
-#include "monster_plan.h"
-#include "thread_pool.h"
-#include "cursesport.h"
-#include "damage.h"
-#include "debug.h"
-#include "dependency_tree.h"
-#include "diary.h"
-#include "distraction_manager.h"
-#include "active_tile_data_def.h"
-#include "distribution_grid.h"
-#include "drop_token.h"
-#include "fluid_grid.h"
-#include "editmap.h"
-#include "enums.h"
-#include "event.h"
-#include "event_bus.h"
-#include "explosion_queue.h"
-#include "faction.h"
-#include "field.h"
-#include "field_type.h"
-#include "filesystem.h"
-#include "flag_trait.h"
-#include "flag.h"
-#include "fstream_utils.h"
-#include "game_constants.h"
-#include "game_inventory.h"
-#include "game_ui.h"
-#include "gamemode.h"
-#include "gates.h"
-#include "harvest.h"
-#include "help.h"
-#include "iexamine.h"
-#include "init.h"
-#include "input.h"
-#include "int_id.h"
-#include "inventory.h"
-#include "item.h"
-#include "item_category.h"
-#include "item_contents.h"
-#include "item_functions.h"
-#include "item_stack.h"
-#include "itype.h"
-#include "iuse.h"
-#include "iuse_actor.h"
-#include "json.h"
-#include "kill_tracker.h"
-#include "lightmap.h"
-#include "line.h"
-#include "live_view.h"
-#include "loading_ui.h"
-#include "locations.h"
-#include "npc.h"
-#include "magic.h"
-#include "map.h"
-#include "map_functions.h"
-#include "map_item_stack.h"
-#include "map_iterator.h"
-#include "map_selector.h"
-#include "mapbuffer.h"
-#include "mapbuffer_registry.h"
-#include "mapdata.h"
-#include "mapsharing.h"
-#include "memorial_logger.h"
-#include "memory_fast.h"
-#include "messages.h"
-#include "mission.h"
-#include "mod_manager.h"
-#include "monattack.h"
-#include "monexamine.h"
-#include "monfaction.h"
-#include "monstergenerator.h"
-#include "morale_types.h"
-#include "mtype.h"
-#include "mutation.h"
-#include "npc_class.h"
-#include "omdata.h"
-#include "options.h"
-#include "output.h"
-#include "overmap.h"
-#include "overmap_ui.h"
-#include "overmapbuffer.h"
-#include "panels.h"
-#include "path_info.h"
-#include "pathfinding.h"
-#include "pickup.h"
-#include "player.h"
-#include "player_activity.h"
-#include "point_float.h"
-#include "popup.h"
-#include "profession.h"
-#include "profile.h"
-#include "ranged.h"
-#include "recipe.h"
-#include "recipe_dictionary.h"
-#include "ret_val.h"
-#include "rng.h"
-#include "rot.h"
-#include "safemode_ui.h"
-#include "salvage.h"
-#include "scenario.h"
-#include "scent_map.h"
-#include "scores_ui.h"
-#include "sdltiles.h"
-#include "sounds.h"
-#include "start_location.h"
-#include "stats_tracker.h"
-#include "string_formatter.h"
-#include "string_id.h"
-#include "string_input_popup.h"
-#include "fire_spread_loader.h"
-#include "submap.h"
-#include "submap_fields.h"
-#include "type_id.h"
-#include "tileray.h"
-#include "timed_event.h"
-#include "translations.h"
-#include "trap.h"
-#include "ui.h"
-#include "ui_manager.h"
-#include "uistate.h"
-#include "units.h"
-#include "units_utility.h"
-#include "value_ptr.h"
-#include "veh_interact.h"
-#include "veh_type.h"
-#include "vehicle.h"
-#include "vehicle_grab.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
-#include "vpart_range.h"
-#include "wcwidth.h"
-#include "weather.h"
-#include "world_type.h"
-#include "worldfactory.h"
-#include "location_vector.h"
-#include "monfaction.h"
 class computer;
 
 #if defined(TILES)
@@ -269,13 +285,22 @@ static void init_bubble_config()
     init_bubble_config( get_option<int>( "REALITY_BUBBLE_SIZE" ) );
 }
 
+static auto debug_assert_player_map_origin( const char *context ) -> void
+{
+    const auto matches = g->m.get_abs_sub() == player_reality_bubble_origin().xy();
+    if( !matches ) {
+        debugmsg( "%s: player map loaded-grid origin %s does not match player reality-bubble "
+                  "origin %s",
+                  context, g->m.get_abs_sub().to_string(),
+                  player_reality_bubble_origin().to_string() );
+    }
+}
+
 static auto discard_monster_map_for_loaded_bubble( map &here,
-        const std::string &dimension_id ) -> void
+        const dimension_id &dimension_id ) -> void
 {
     const auto origin = here.get_abs_sub();
-    const auto zmin = here.has_zlevels() ? -OVERMAP_DEPTH : origin.z();
-    const auto zmax = here.has_zlevels() ? OVERMAP_HEIGHT : origin.z();
-    const auto z_range = std::views::iota( zmin, zmax + 1 );
+    const auto z_range = std::views::iota( -OVERMAP_DEPTH, OVERMAP_HEIGHT + 1 );
     const auto xy_range = std::views::iota( 0, g_mapsize );
     std::ranges::for_each(
         cata::views::cartesian_product( z_range, xy_range, xy_range ),
@@ -288,8 +313,54 @@ static auto discard_monster_map_for_loaded_bubble( map &here,
 
 static constexpr int DANGEROUS_PROXIMITY = 5;
 
+namespace
+{
+
+/// Whether to simulate @p dim. With pocket simulation off, simulate only the primary dimension
+/// and the dimension that holds the player.
+auto simulates_dimension( const dimension_id &dim ) -> bool
+{
+    return pocket_simulation_level != pocket_sim_level::off || dim.is_empty() ||
+           dim == get_map().get_bound_dimension();
+}
+
+constexpr auto furniture_emit_interval = 10_seconds;
+
+/// Makes each EMITTER furniture in @p sm emit its fields once.
+/// Use only for the primary dimension: map::emit_field() uses primary-map coordinates.
+auto emit_furniture_fields( map &here, const submap &sm, const tripoint_abs_sm &pos ) -> void
+{
+    ZoneScopedN( "field_emits" );
+    const auto origin = abs_to_map_local( here, project_to<coords::ms>( pos ) );
+    for( const auto &local : sm.field_emitter_tiles() ) {
+        for( const auto &emission : sm.get_furn( local )->emissions ) {
+            here.emit_field( origin + tripoint_rel_ms( local.x(), local.y(), 0 ), emission );
+        }
+    }
+}
+
+/// Whether the turn refreshes @p u's visibility. False while an activity or sleep skips
+/// visibility updates (ACTIVITY_SKIP_VISIBILITY option).
+auto player_visibility_refresh_allowed( const avatar &u ) -> bool
+{
+    return ( ( !u.activity || !*u.activity || u.activity->complete() ) && !u.in_sleep_state() ) ||
+           !get_option<bool>( "ACTIVITY_SKIP_VISIBILITY" );
+}
+
+auto fling_bash_damage( const Creature &c, const float flvel ) -> int
+{
+    return creature_throw::flung_creature_bash_damage( c.get_size(),
+            static_cast<int>( to_gram( c.get_weight() ) ), flvel );
+}
+
+} // namespace
+
 static const activity_id ACT_OPERATION( "ACT_OPERATION" );
 static const activity_id ACT_AUTODRIVE( "ACT_AUTODRIVE" );
+static const activity_id ACT_CRAFT( "ACT_CRAFT" );
+static const activity_id ACT_VEHICLE_DECONSTRUCTION( "ACT_VEHICLE_DECONSTRUCTION" );
+static const activity_id ACT_VEHICLE_REPAIR( "ACT_VEHICLE_REPAIR" );
+
 
 static const skill_id skill_melee( "melee" );
 static const skill_id skill_dodge( "dodge" );
@@ -307,6 +378,7 @@ static const efftype_id effect_adrenaline_mycus( "adrenaline_mycus" );
 static const efftype_id effect_ai_controlled( "ai_controlled" );
 static const efftype_id effect_ai_waiting( "ai_waiting" );
 static const efftype_id effect_assisted( "assisted" );
+static const efftype_id effect_bleed( "bleed" );
 static const efftype_id effect_blind( "blind" );
 static const efftype_id effect_bouldering( "bouldering" );
 static const efftype_id effect_contacts( "contacts" );
@@ -316,6 +388,8 @@ static const efftype_id effect_drunk( "drunk" );
 static const efftype_id effect_evil( "evil" );
 static const efftype_id effect_feral_killed_recently( "feral_killed_recently" );
 static const efftype_id effect_flu( "flu" );
+static const efftype_id effect_grabbed( "grabbed" );
+static const efftype_id effect_grabbing( "grabbing" );
 static const efftype_id effect_infected( "infected" );
 static const efftype_id effect_laserlocked( "laserlocked" );
 static const efftype_id effect_lying_down( "lying_down" );
@@ -331,6 +405,47 @@ static const efftype_id effect_sleep( "sleep" );
 static const efftype_id effect_stunned( "stunned" );
 static const efftype_id effect_tied( "tied" );
 static const efftype_id dashing_effect( "dashing" );
+
+static const enchantment_value_id ench_val_MOTION_ALARM( "MOTION_ALARM" );
+namespace
+{
+
+auto avatar_grabbed_creature() -> Creature *
+{
+    avatar &you = get_avatar();
+    if( !you.has_effect( effect_grabbing ) ) {
+        return nullptr;
+    }
+
+    for( const auto &p : get_map().points_in_radius( you.bub_pos(), 1, 0 ) ) {
+        Creature *const target = g->critter_at<Creature>( p );
+        if( target != nullptr && target != &you && target->has_effect( effect_grabbed ) ) {
+            return target;
+        }
+    }
+
+    you.remove_effect( effect_grabbing );
+    return nullptr;
+}
+
+auto can_drag_grabbed_creature( const avatar &you, const Creature &target ) -> bool
+{
+    const auto size_delta = static_cast<int>( target.get_size() ) - static_cast<int>( you.get_size() );
+    return size_delta <= 0 || x_in_y( you.get_str(), std::max( you.get_str() + size_delta * 4, 1 ) );
+}
+
+auto can_recover_from_fling( Creature &critter ) -> bool
+{
+    if( monster *const mon = critter.as_monster() ) {
+        return mon->flies();
+    }
+    if( Character *const ch = critter.as_character() ) {
+        return character_funcs::can_fly( *ch );
+    }
+    return false;
+}
+
+} // namespace
 
 static const bionic_id bio_remote( "bio_remote" );
 static const bionic_id bio_probability_travel( "bio_probability_travel" );
@@ -356,7 +471,9 @@ static const trait_id trait_THICKSKIN( "THICKSKIN" );
 static const trait_id trait_WEB_ROPE( "WEB_ROPE" );
 static const trait_id trait_INATTENTIVE( "INATTENTIVE" );
 static const trait_id trait_WAYFARER( "WAYFARER" );
+static const trait_id trait_WAYFARER_SELF( "WAYFARER_SELF" );
 static const trait_id trait_HAS_NEMESIS( "HAS_NEMESIS" );
+static const trait_id trait_DEBUG_INFINITE_SPEED( "DEBUG_INFINITE_SPEED" );
 
 static const trait_flag_str_id trait_flag_MUTATION_FLIGHT( "MUTATION_FLIGHT" );
 static const trait_flag_str_id trait_flag_MUTATION_SWIM( "MUTATION_SWIM" );
@@ -394,7 +511,7 @@ static void achievement_attained( const achievement *a )
 
 // This is the main game set-up process.
 game::game() :
-    map_ptr( 1, true ),
+    map_ptr( 1 ),
     liveview( *liveview_ptr ),
     scent_ptr( *this, *map_ptr ),
     achievements_tracker_ptr( *stats_tracker_ptr, *kill_tracker_ptr, achievement_attained ),
@@ -417,13 +534,16 @@ game::game() :
     last_mouse_edge_scroll( std::chrono::steady_clock::now() ),
     fake_items( new temp_item_location( ) )
 {
+    rebind_critter_tracker();
+
     // Force thread pool startup before first turn to avoid a latency spike.
     get_thread_pool();
 
     // Create the primary dimension's grid tracker (key ""); other dimensions
     // are constructed lazily on first use.
-    grid_trackers_[""] = std::make_unique<distribution_grid_tracker>( MAPBUFFER, "" );
-    submap_loader.add_listener( grid_trackers_[""].get() );
+    grid_trackers_[dimension_id()] = std::make_unique<distribution_grid_tracker>( MAPBUFFER,
+                                     dimension_id() );
+    submap_loader.add_listener( grid_trackers_[dimension_id()].get() );
 
     first_redraw_since_waiting_started = true;
     reset_light_level();
@@ -612,12 +732,12 @@ void game::setup( bool load_world_modfiles )
     // which is wiped by load_world_modfiles → unload_data below.
     // Leaving stale overmaps in the registry after that wipe causes dangling-pointer
     // crashes (settings->id) in save_all_overmapbuffers() on the next session.
-    for_each_overmapbuffer( []( const std::string &, overmapbuffer & buf ) {
+    for_each_overmapbuffer( []( const dimension_id &, overmapbuffer & buf ) {
         buf.clear();
     } );
 
     if( load_world_modfiles ) {
-        init::load_world_modfiles( ui, get_active_world(), SAVE_ARTIFACTS );
+        init::load_world_modfiles( ui, get_active_world() );
     }
 
     init_bubble_config();
@@ -625,9 +745,11 @@ void game::setup( bool load_world_modfiles )
 
     next_npc_id = character_id( 1 );
     next_mission_id = 1;
+    map_rerolls_ = 0;
     new_game = true;
     next_activity_fixed_window_check_ = calendar::turn_zero;
     activity_fixed_window_force_normal_turn_ = false;
+    reset_skip_bodytemp_cache();
     saving_blocked_by_failed_load = false;
     uquit = QUIT_NO;   // We haven't quit the game
     bVMonsterLookFire = true;
@@ -645,7 +767,12 @@ void game::setup( bool load_world_modfiles )
     sounds::reset_sounds();
     clear_zombies();
     coming_to_stairs.clear();
+    for( const auto &npc_ : active_npc ) {
+        npc_->get_mapbuffer().remove_active_npc( *npc_ );
+    }
     active_npc.clear();
+    // Leave the dimension of the last session, so that a new game starts in the overworld.
+    set_active_dimension_id( dimension_id() );
     faction_manager_ptr->clear();
     mission::clear_all();
     Messages::clear_messages();
@@ -666,6 +793,8 @@ void game::setup( bool load_world_modfiles )
     remoteveh_cache = nullptr;
 
     token_provider_ptr->clear();
+    // The loaded world sets its own value in unserialize_master.
+    monster_evolution::set_day_offset( 0 );
     // back to menu for save loading, new game etc
 }
 
@@ -679,27 +808,53 @@ special_game_type game::gametype() const
     return gamemode ? gamemode->id() : special_game_type::NONE;
 }
 
-void game::load_map( const tripoint_abs_sm &pos_sm, const bool pump_events )
+auto game::release_active_load_regions() -> void
+{
+    m.release_active_load_region();
+    lazy_border_region_.release();
+}
+
+auto game::update_active_load_regions( const dimension_id &dim_id,
+                                       const point_abs_sm &begin,
+                                       const point_abs_sm &end ) -> void
+{
+    m.update_active_load_region( begin, end );
+    auto &buffer = MAPBUFFER_REGISTRY.get( dim_id );
+    if( lazy_border_enabled ) {
+        const auto lazy_border_width = point_rel_sm( 2, 2 );
+        const auto lazy_begin = begin - lazy_border_width;
+        const auto lazy_end = end + lazy_border_width;
+        if( !lazy_border_region_ ) {
+            lazy_border_region_ = mapbuffer_load_region( {
+                .buffer = buffer,
+                .source = load_request_source::lazy_border,
+                .begin = lazy_begin,
+                .end = lazy_end,
+            } );
+        } else {
+            lazy_border_region_.update( lazy_begin, lazy_end );
+        }
+    } else {
+        lazy_border_region_.release();
+    }
+}
+
+void game::load_map( const point_abs_sm &pos_sm, const bool pump_events )
 {
     // Bind the map to the target dimension BEFORE m.load() so loadn() uses the
     // correct MAPBUFFER_REGISTRY slot for submap lookups and generation.
-    const std::string new_dim_id = get_dimension_prefix();
-    const std::string old_dim_id = m.get_bound_dimension();
+    const auto new_dim_id = current_dimension_id_;
+    const auto old_dim_id = m.get_bound_dimension();
 
     // If the dimension has changed, release the old reality-bubble request and
     // flush prev_desired_ so update() does not evict freshly-generated submaps
     // for the new dimension (use-after-free via stale m.grid pointers).
-    if( reality_bubble_handle_ != 0 && new_dim_id != old_dim_id ) {
+    if( m.has_active_load_region() && new_dim_id != old_dim_id ) {
         // Drain any in-flight submap load-manager tasks for the old dimension before
-        // releasing handles and switching — workers must not race with the
+        // releasing requests and switching — workers must not race with the
         // new dimension's mapbuffer setup.
         submap_loader.drain_lazy_loads();
-        submap_loader.release_load( reality_bubble_handle_ );
-        reality_bubble_handle_ = 0;
-        if( lazy_border_handle_ != 0 ) {
-            submap_loader.release_load( lazy_border_handle_ );
-            lazy_border_handle_ = 0;
-        }
+        release_active_load_regions();
         fire_loader.clear( submap_loader );
         submap_loader.flush_prev_desired();
     }
@@ -738,39 +893,25 @@ void game::load_map( const tripoint_abs_sm &pos_sm, const bool pump_events )
 
     // Register game and map as listeners (add_listener is idempotent).
     // game must be added before map so that on_submap_unloaded deactivates
-    // entities before the map's listener clears grid[] pointers.
+    // entities before the map's listener clears cached submap pointers.
     submap_loader.add_listener( this );
     submap_loader.add_listener( &m );
 
-    // The load-manager center is the middle of the loaded region, not the
-    // top-left corner.  pos_sm is the top-left corner (abs_sub), so offset
-    // by reality_bubble_radius_ in each horizontal direction.
-    const tripoint_abs_sm bubble_center = pos_sm + point_rel_sm( reality_bubble_radius_,
-                                          reality_bubble_radius_ );
-
-    // Create or update the reality bubble request.
-    if( reality_bubble_handle_ == 0 ) {
-        reality_bubble_handle_ = submap_loader.request_load(
-                                     load_request_source::reality_bubble,
-                                     new_dim_id, bubble_center, reality_bubble_radius_ );
-    } else {
-        submap_loader.update_request( reality_bubble_handle_, bubble_center );
-    }
-
-    // Lazy border: one OMT-space layer kept in memory but not simulated.
-    if( lazy_border_enabled ) {
-        if( lazy_border_handle_ == 0 ) {
-            lazy_border_handle_ = submap_loader.request_load(
-                                      load_request_source::lazy_border,
-                                      new_dim_id, bubble_center,
-                                      reality_bubble_radius_ );
-        } else {
-            submap_loader.update_request( lazy_border_handle_, bubble_center );
+    // m.load() above cleared map::funnel_locations_ and the map listener was
+    // only just registered, so the submaps loaded by m.load() never fired
+    // on_submap_loaded() for it.  Replay on_submap_loaded() for every
+    // currently-resident submap so funnel traps (e.g. gutter downspouts) are
+    // registered and fill_water_collectors() can find them (#10171).
+    for( auto &[raw_pos, sm_ptr] : MAPBUFFER_REGISTRY.get( new_dim_id ) ) {
+        if( sm_ptr ) {
+            m.on_submap_loaded( tripoint_abs_sm( raw_pos ), new_dim_id );
         }
-    } else if( lazy_border_handle_ != 0 ) {
-        submap_loader.release_load( lazy_border_handle_ );
-        lazy_border_handle_ = 0;
     }
+
+    const auto bubble_begin = pos_sm;
+    const auto bubble_end = bubble_begin + point_rel_sm( m.getmapsize(), m.getmapsize() );
+
+    update_active_load_regions( new_dim_id, bubble_begin, bubble_end );
     // map::loadn() now uses MAPBUFFER_REGISTRY.get(bound_dimension_), so
     // the load manager can safely fire on_submap_loaded/unloaded events.
     // Ensure a distribution_grid_tracker exists for every active dimension before
@@ -784,7 +925,7 @@ void game::load_map( const tripoint_abs_sm &pos_sm, const bool pump_events )
     submap_loader.update();
     // Destroy trackers for non-primary dimensions that have no remaining tracked submaps.
     for( auto it = grid_trackers_.begin(); it != grid_trackers_.end(); ) {
-        if( !it->first.empty() && !it->second->has_tracked_submaps() ) {
+        if( !it->first.is_empty() && !it->second->has_tracked_submaps() ) {
             submap_loader.remove_listener( it->second.get() );
             it = grid_trackers_.erase( it );
         } else {
@@ -793,18 +934,77 @@ void game::load_map( const tripoint_abs_sm &pos_sm, const bool pump_events )
     }
 }
 
+namespace
+{
+
+auto memorized_terrain_has_stair_flag( const memorized_terrain_tile &memory,
+                                       const bool going_up, const bool going_down ) -> bool
+{
+    if( memory.tile.empty() ) {
+        return false;
+    }
+
+    const auto terrain = ter_str_id( memory.tile );
+    if( !terrain.is_valid() ) {
+        return false;
+    }
+
+    const auto &terrain_obj = terrain.obj();
+    return ( going_up && ( terrain_obj.has_flag( TFLAG_GOES_UP ) ||
+                           terrain_obj.has_flag( TFLAG_ELEVATOR ) ||
+                           terrain_obj.has_flag( TFLAG_RAMP ) ||
+                           terrain_obj.has_flag( TFLAG_RAMP_UP ) ) ) ||
+           ( going_down && ( terrain_obj.has_flag( TFLAG_GOES_DOWN ) ||
+                             terrain_obj.has_flag( TFLAG_ELEVATOR ) ||
+                             terrain_obj.has_flag( TFLAG_RAMP_DOWN ) ) );
+}
+
+auto terrain_leads_to_zlevel( map &here, const tripoint_bub_ms &candidate, const int movez ) -> bool
+{
+    return ( movez == 1 && ( here.has_flag( TFLAG_GOES_UP, candidate ) ||
+                             here.has_flag( TFLAG_ELEVATOR, candidate ) ||
+                             here.has_flag( TFLAG_RAMP, candidate ) ||
+                             here.has_flag( TFLAG_RAMP_UP, candidate ) ) ) ||
+           ( movez == -1 && ( here.has_flag( TFLAG_GOES_DOWN, candidate ) ||
+                              here.has_flag( TFLAG_ELEVATOR, candidate ) ||
+                              here.has_flag( TFLAG_RAMP_DOWN, candidate ) ) );
+}
+
+struct avatar_remembers_stairs_at_options {
+    const avatar &you;
+    map &here;
+    tripoint_bub_ms candidate;
+    bool going_up = false;
+    bool going_down = false;
+};
+
+auto avatar_remembers_stairs_at( const avatar_remembers_stairs_at_options &opts ) -> bool
+{
+    const auto abs_candidate = bub_to_abs( opts.candidate );
+    return memorized_terrain_has_stair_flag( opts.you.get_terrain_tile( abs_candidate ), opts.going_up,
+            opts.going_down ) ||
+           memorized_terrain_has_stair_flag( opts.you.get_memorized_tile( abs_candidate ), opts.going_up,
+                   opts.going_down );
+}
+
+auto avatar_knows_zlevel_transition_at( const avatar_remembers_stairs_at_options &opts ) -> bool
+{
+    return terrain_leads_to_zlevel( opts.here, opts.candidate, opts.going_up ? 1 : -1 ) ||
+           avatar_remembers_stairs_at( opts );
+}
+
+} // namespace
+
 std::optional<tripoint_bub_ms> game::find_local_stairs_leading_to( map &mp, const int z_after )
 {
-    const int movez = z_after - get_levz();
-    const bool going_down = movez == -1;
-    const bool going_up = movez == 1;
+    const auto movez = z_after - get_levz();
+    const auto going_down = movez == -1;
+    const auto going_up = movez == 1;
 
     //i tried 40, 80, and 100 here and got the same result almost every time? works for our purposes though
-    for( const tripoint_bub_ms &candidate : closest_points_first( u.bub_pos(), 80 ) ) {
-        if( ( going_up && ( mp.has_flag( TFLAG_GOES_UP, candidate ) ||
-                            mp.has_flag( TFLAG_ELEVATOR, candidate ) ) ) ||
-            ( going_down && ( mp.has_flag( TFLAG_GOES_DOWN, candidate ) ||
-                              mp.has_flag( TFLAG_ELEVATOR, candidate ) ) ) ) {
+    for( const auto &candidate : closest_points_first( u.bub_pos(), 80 ) ) {
+        if( avatar_knows_zlevel_transition_at( { .you = u, .here = mp, .candidate = candidate,
+                                               .going_up = going_up, .going_down = going_down } ) ) {
             return candidate;
         }
     }
@@ -812,25 +1012,36 @@ std::optional<tripoint_bub_ms> game::find_local_stairs_leading_to( map &mp, cons
     return std::nullopt;
 }
 
-void game::suggest_auto_walk_to_stairs( Character &u, map &m, const std::string &direction )
+auto game::suggest_auto_walk_to_stairs( Character &u, map &m, const std::string &direction ) -> bool
 {
-    const bool can_autowalk_stairs = get_option<bool>( "SUGGEST_AUTOWALK_STAIRCASE" );
+    const auto can_autowalk_stairs = get_option<bool>( "SUGGEST_AUTOWALK_STAIRCASE" );
 
     if( !can_autowalk_stairs ) {
-        return;
+        return false;
     }
 
-    const int z_after = direction == "up" ? u.bub_pos().z() + 1 : u.bub_pos().z() - 1;
-    std::optional<tripoint_bub_ms> stair_pos = find_local_stairs_leading_to( m, z_after );
+    const auto z_after = direction == "up" ? u.bub_pos().z() + 1 : u.bub_pos().z() - 1;
+    const auto movez = z_after - get_levz();
+    const auto going_down = movez == -1;
+    const auto going_up = movez == 1;
+    auto stair_pos = std::optional<tripoint_bub_ms> {};
+    auto route = std::vector<tripoint_bub_ms> {};
 
-    if( !stair_pos || !u.sees( *stair_pos ) ) {
-        return;
+    for( const auto &candidate : closest_points_first( u.bub_pos(), 80 ) ) {
+        if( !avatar_knows_zlevel_transition_at( { .you = get_avatar(), .here = m, .candidate = candidate,
+                                                .going_up = going_up, .going_down = going_down } ) ) {
+            continue;
+        }
+        route = m.route( u.bub_pos(), candidate, u.get_legacy_pathfinding_settings(),
+                         u.get_legacy_path_avoid() );
+        if( !route.empty() ) {
+            stair_pos = candidate;
+            break;
+        }
     }
 
-    auto route = m.route( u.bub_pos(), *stair_pos, u.get_legacy_pathfinding_settings(),
-                          u.get_legacy_path_avoid() );
-    if( route.size() <= 1 ) {
-        return;
+    if( !stair_pos ) {
+        return false;
     }
 
     // Detect if it's an elevator
@@ -841,10 +1052,12 @@ void game::suggest_auto_walk_to_stairs( Character &u, map &m, const std::string 
         dir_text = direction == "up" ? " (up)" : " (down)";
     }
     if( query_yn( "Walk to %s%s?", m.ter( *stair_pos ).obj().name(), dir_text ) ) {
-        route.pop_back();
+        route.emplace_back( stair_pos->xy(), z_after );
         u.set_destination( route, u.remove_activity() );
         u.activity = std::make_unique<player_activity>();
+        return true;
     }
+    return false;
 }
 
 // Set up all default values for a new game
@@ -862,6 +1075,7 @@ bool game::start_game()
     start_calendar();
     get_weather().nextweather = calendar::turn;
     safe_mode = ( get_option<bool>( "SAFEMODE" ) ? SAFE_MODE_ON : SAFE_MODE_OFF );
+    manual_combat_mode = false;
     mostseen = 0; // ...and mostseen is 0, we haven't seen any monsters yet.
     get_safemode().load_global();
     get_distraction_manager().load();
@@ -882,8 +1096,8 @@ bool game::start_game()
     {
         const auto default_wt = world_types::get_default();
         const struct world_type *wt_ptr = default_wt.is_valid() ? &default_wt.obj() : nullptr;
-        loaded_dimensions_[""] = dimension_info{
-            .dimension_id = "",
+        loaded_dimensions_[dimension_id()] = dimension_info{
+            .id = dimension_id(),
             .world_type   = default_wt,
             .display_name = wt_ptr ? wt_ptr->name.translated() : std::string{},
             .pocket_info = std::nullopt
@@ -899,10 +1113,20 @@ bool game::start_game()
                                       u.start_location.obj();
     tripoint_abs_omt omtstart = overmap::invalid_tripoint;
 
-    constexpr auto query_gen_failed = []() {
-        return query_yn(
-                   _( "Try again?\n\nIt may require several attempts until the game finds a valid starting location." ) );
+    // Overmap and map seeds include the reroll count. Count each retry, so that the retry generates
+    // another map. The game seed stays, because the weather and the forests of saved overmaps use it.
+    const auto query_gen_failed = [this]() -> bool {
+        const auto retry = query_yn(
+            _( "Try again?\n\nIt may require several attempts until the game finds a valid starting location." ) );
+        map_rerolls_ += retry ? 1 : 0;
+        return retry;
     };
+
+    //Reset character safe mode/pickup rules
+    get_auto_pickup().clear_character_rules();
+    get_safemode().clear_character_rules();
+    get_auto_notes_settings().clear();
+    get_auto_notes_settings().default_initialize();
 
     do {
         omtstart = start_loc.find_player_initial_location();
@@ -953,15 +1177,18 @@ bool game::start_game()
     // The player is centered in the map, but lev[xyz] refers to the top left point of the map
     lev.x() -= g_half_mapsize;
     lev.y() -= g_half_mapsize;
-    load_map( lev, /*pump_events=*/true );
+    const auto starting_player_pos = project_to<coords::ms>(
+                                         lev + tripoint_rel_sm( g_half_mapsize, g_half_mapsize, 0 ) );
+    load_map( lev.xy(), /*pump_events=*/true );
+    u.setpos( starting_player_pos );
 
-    m.invalidate_map_cache( get_levz() );
-    m.build_map_cache( get_levz() );
+    m.invalidate_map_cache( lev.z() );
+    m.build_map_cache( lev.z() );
     // Do this after the map cache has been built!
-    start_loc.place_player( u );
+    start_loc.place_player( u, lev.z() );
     // ...but then rebuild it, because we want visibility cache to avoid spawning monsters in sight
-    m.invalidate_map_cache( get_levz() );
-    m.build_map_cache( get_levz() );
+    m.invalidate_map_cache( lev.z() );
+    m.build_map_cache( lev.z() );
     // Start the overmap with out immediate neighborhood visible, this needs to be after place_player
     get_overmapbuffer( current_dimension_id_ ).reveal( u.abs_omt_pos().xy(),
             get_option<int>( "DISTANCE_INITIAL_VISIBILITY" ), 0 );
@@ -971,16 +1198,11 @@ bool game::start_game()
         u.add_effect( effect_feral_killed_recently, 3_days );
     }
     u.process_turn(); // process_turn adds the initial move points
+    u.process_items();
     u.set_stamina( u.get_stamina_max() );
     get_weather().update_weather();
     u.next_climate_control_check = calendar::before_time_starts; // Force recheck at startup
     u.last_climate_control_ret = false;
-
-    //Reset character safe mode/pickup rules
-    get_auto_pickup().clear_character_rules();
-    get_safemode().clear_character_rules();
-    get_auto_notes_settings().clear();
-    get_auto_notes_settings().default_initialize();
 
     //Put some NPCs in there!
     if( get_option<std::string>( "STARTING_NPC" ) == "always" ||
@@ -1081,7 +1303,7 @@ bool game::start_game()
 
                     auto mons = critter_tracker->find( pos );
                     if( mons != nullptr ) {
-                        critter_tracker->remove( *mons );
+                        remove_zombie( *mons );
                     }
 
                     success = true;
@@ -1105,8 +1327,6 @@ bool game::start_game()
     for( auto &e : u.inv_dump() ) {
         e->set_owner( g->u );
     }
-    // Now that we're done handling coordinates, ensure the player's submap is in the center of the map
-    update_map( u );
     // Profession pets
     for( const mtype_id &elem : u.starting_pets ) {
         if( monster *const mon = place_critter_around( elem, u.bub_pos(), g_max_view_distance ) ) {
@@ -1169,31 +1389,62 @@ vehicle *game::place_vehicle_nearby(
 
     // if player spawns underground, park their car on the surface.
     const tripoint_abs_omt omt_origin( origin, 0 );
-    for( const tripoint_abs_omt &goal : get_overmapbuffer( current_dimension_id_ ).find_all( omt_origin,
-            find_params ) ) {
+    for( const tripoint_abs_omt &goal : get_overmapbuffer(
+             current_dimension_id_ ).find_all( omt_origin,
+                     find_params ) ) {
         // try place vehicle there.
-        tinymap target_map;
-        target_map.load( project_to<coords::sm>( goal ), false );
-        const tripoint_bub_ms tinymap_center( SEEX, SEEY, goal.z() );
+        map target_map( 2 );
+        target_map.load( project_to<coords::sm>( goal.xy() ), false );
+        const tripoint_bub_ms target_center( SEEX, SEEY, goal.z() );
         static constexpr std::array<units::angle, 4> angles = {{
                 0_degrees, 90_degrees, 180_degrees, 270_degrees
             }
         };
         vehicle *veh = target_map.add_vehicle(
-                           id, tinymap_center, random_entry( angles ), rng( 50, 80 ),
+                           id, target_center, random_entry( angles ), rng( 50, 80 ),
                            0, false, false, true );
         if( veh ) {
-            auto abs = target_map.bub_to_abs( tinymap_center );
+            auto abs = map_local_to_abs( target_map, target_center );
             const auto proj = project_remain<coords::sm>( abs );
             veh->abs_sm_pos = proj.quotient_tripoint;
             veh->sm_ms_pos = proj.remainder;
-            veh->dimension_id_ = target_map.get_bound_dimension();
-            get_overmapbuffer( veh->dimension_id_ ).add_vehicle( veh );
+            veh->set_dimension( target_map.get_bound_dimension() );
+            get_overmapbuffer( veh->get_dimension() ).add_vehicle( veh );
             veh->tracking_on = true;
             return veh;
         }
     }
     return nullptr;
+}
+
+static auto npc_can_place_at_abs( mapbuffer &buffer, const tripoint_abs_ms &pos ) -> bool
+{
+    const auto passable = buffer.passable( pos );
+    const auto player_blocks = buffer.get_dimension_id() ==
+                               g->get_current_dimension_id() &&
+                               g->u.abs_pos() == pos;
+    return passable && *passable && !player_blocks &&
+           buffer.creature_tracker().find( pos ) == nullptr &&
+           buffer.find_active_npc( pos ) == nullptr;
+}
+
+static auto place_npc_on_absolute_mapbuffer( npc &who, mapbuffer &buffer ) -> bool
+{
+    const auto initial = who.abs_pos();
+    if( npc_can_place_at_abs( buffer, initial ) || who.is_mounted() ) {
+        return true;
+    }
+
+    for( const auto &pos : closest_points_first( initial, SEEX + 1 ) ) {
+        if( npc_can_place_at_abs( buffer, pos ) ) {
+            who.setpos( pos );
+            return true;
+        }
+    }
+
+    debugmsg( "Failed to place NPC in a valid absolute location near %s",
+              initial.to_string() );
+    return false;
 }
 
 //Make any nearby overmap npcs active, and put them in the right location.
@@ -1205,6 +1456,7 @@ void game::load_npcs()
     std::vector<shared_ptr_fast<npc>> just_added;
     for( const auto &temp : get_overmapbuffer( current_dimension_id_ ).get_npcs_near_player(
              radius ) ) {
+        temp->set_dimension( current_dimension_id_ );
         const character_id &id = temp->getID();
         const auto found = std::find_if( active_npc.begin(), active_npc.end(),
         [id]( const shared_ptr_fast<npc> &n ) {
@@ -1221,8 +1473,7 @@ void game::load_npcs()
         // NPCs who are out of bounds before placement would be pushed into bounds
         // This can cause NPCs to teleport around, so we don't want that
         if( sm_loc.x() < get_levx() || sm_loc.x() >= get_levx() + g_mapsize ||
-            sm_loc.y() < get_levy() || sm_loc.y() >= get_levy() + g_mapsize ||
-            ( sm_loc.z() != get_levz() && !m.has_zlevels() ) ) {
+            sm_loc.y() < get_levy() || sm_loc.y() >= get_levy() + g_mapsize ) {
             continue;
         }
 
@@ -1238,7 +1489,7 @@ void game::load_npcs()
         // it was on the overmap. Kill it.
         if( temp->marked_for_death ) {
             temp->die( nullptr );
-        } else {
+        } else if( temp->get_mapbuffer().add_active_npc( temp ) ) {
             active_npc.push_back( temp );
             just_added.push_back( temp );
             ++g_npc_friends_dirty_version;
@@ -1246,24 +1497,28 @@ void game::load_npcs()
     }
 
     // Activate NPCs for non-reality-bubble load requests (fire spread, player bases, scripts).
-    // Each request gets a temporary tinymap providing the NPC context for that region.
-    // tinymap disables the circle guard so all square-footprint submaps are loaded.
     for( const auto &req : submap_loader.non_bubble_requests() ) {
-        const int mapsize = 2 * req.radius + 1;
-        tinymap req_map( mapsize, m.has_zlevels() );
-        req_map.bind_dimension( req.dimension_id );
-        const tripoint_abs_sm top_left{
-            req.center.raw().x - req.radius,
-            req.center.raw().y - req.radius,
-            req.center.raw().z
+        auto &buffer = MAPBUFFER_REGISTRY.get( req.dim_id );
+        auto &overmap_buffer = get_overmapbuffer( req.dim_id );
+        const auto request_size = point_rel_sm( req.end.x() - req.begin.x(),
+                                                req.end.y() - req.begin.y() );
+        if( request_size.x() <= 0 || request_size.y() <= 0 ) {
+            continue;
+        }
+        const auto request_center = req.begin + point_rel_sm( request_size.x() / 2,
+                                    request_size.y() / 2 );
+        const auto search_distance = std::max( request_size.x(), request_size.y() ) / 2 + 1;
+        const auto contains_request = [&]( const point_abs_sm & pos ) {
+            return pos.x() >= req.begin.x() && pos.x() < req.end.x() &&
+                   pos.y() >= req.begin.y() && pos.y() < req.end.y();
         };
-        req_map.load( top_left, false );
-        scoped_map_context ctx( req_map );
 
         for( auto z : std::views::iota( -OVERMAP_DEPTH, OVERMAP_HEIGHT + 1 ) ) {
-            const tripoint_abs_sm center_z( req.center.raw().x, req.center.raw().y, z );
-            for( const auto &temp : get_overmapbuffer( current_dimension_id_ ).get_npcs_near( center_z,
-                    req.radius ) ) {
+            const tripoint_abs_sm center_z( request_center.x(),
+                                            request_center.y(), z );
+            for( const auto &temp : overmap_buffer.get_npcs_near(
+                     center_z, search_distance ) ) {
+                temp->set_dimension( req.dim_id );
                 const auto id = temp->getID();
                 const auto already_active = std::ranges::any_of( active_npc,
                 [id]( const shared_ptr_fast<npc> &n ) {
@@ -1272,15 +1527,15 @@ void game::load_npcs()
                 if( already_active || temp->is_active() ) {
                     continue;
                 }
-                temp->place_on_map();
                 const auto sm_loc = project_to<coords::sm>( temp->abs_pos() );
-                if( !req_map.inbounds( sm_loc )
-                    || req_map.get_submap_at_grid( req_map.abs_to_bub( sm_loc ) ) == nullptr ) {
+                if( !contains_request( sm_loc.xy() ) ||
+                    buffer.get_submap( sm_loc ) == nullptr ||
+                    !place_npc_on_absolute_mapbuffer( *temp, buffer ) ) {
                     continue;
                 }
                 if( temp->marked_for_death ) {
                     temp->die( nullptr );
-                } else {
+                } else if( temp->get_mapbuffer().add_active_npc( temp ) ) {
                     active_npc.push_back( temp );
                     just_added.push_back( temp );
                     ++g_npc_friends_dirty_version;
@@ -1299,13 +1554,15 @@ void game::load_npcs()
 void game::unload_npcs()
 {
     for( const auto &npc : active_npc ) {
+        npc->get_mapbuffer().remove_active_npc( *npc );
         npc->on_unload();
     }
 
     active_npc.clear();
 }
 
-void game::on_submap_loaded( const tripoint_abs_sm &/*pos*/, const std::string &/*dim_id*/ )
+void game::on_submap_loaded( const tripoint_abs_sm &/*pos*/,
+                             const dimension_id &/*dim_id*/ )
 {
     // Schedule an NPC activation scan on the next do_turn().  Any NPCs whose
     // authoritative submap position falls within the newly-simulated submap
@@ -1314,24 +1571,36 @@ void game::on_submap_loaded( const tripoint_abs_sm &/*pos*/, const std::string &
     set_npcs_dirty();
 }
 
-void game::on_submap_unloaded( const tripoint_abs_sm &pos, const std::string &/*dim_id*/ )
+void game::on_submap_unloaded( const tripoint_abs_sm &pos,
+                               const dimension_id &dim_id )
 {
     // Deactivate any NPCs whose absolute position falls in the evicted submap.
     // abs_pos() returns position directly (no map lookup), so this is safe to call here.
-    auto in_evicted = [&pos]( const shared_ptr_fast<npc> &n ) {
+    auto in_evicted = [&pos, &dim_id]( const shared_ptr_fast<npc> &n ) {
+        if( n->get_dimension() != dim_id ) {
+            return false;
+        }
         const auto sm = project_to<coords::sm>( n->abs_pos() );
         return sm.x() == pos.x() && sm.y() == pos.y() && sm.z() == pos.z();
     };
     std::ranges::for_each( active_npc | std::views::filter( in_evicted ),
     []( const shared_ptr_fast<npc> &n ) {
+        n->get_mapbuffer().remove_active_npc( *n );
         n->on_unload();
     } );
     std::erase_if( active_npc, in_evicted );
 
     // Evict monsters whose absolute submap position matches the unloaded submap.
-    // all_monsters() snapshots weak_ptrs at construction; despawn_monster() marks hp=0 so the
-    // non_dead_range iterator skips evicted entries on subsequent steps, mirroring shift_monsters().
-    for( monster &critter : all_monsters() ) {
+    auto *const buffer = MAPBUFFER_REGISTRY.find( dim_id );
+    if( buffer == nullptr ) {
+        return;
+    }
+    const auto monster_refs = buffer->creature_tracker().get_monsters_list();
+    for( const shared_ptr_fast<monster> &critter_ptr : monster_refs ) {
+        if( !critter_ptr || critter_ptr->is_dead() ) {
+            continue;
+        }
+        monster &critter = *critter_ptr;
         const auto sm = project_to<coords::sm>( critter.abs_pos() );
         if( sm == pos ) {
             despawn_monster( critter );
@@ -1347,8 +1616,8 @@ void game::reload_npcs()
     load_npcs();
 
     //needs to have all npcs loaded
-    for( Character &guy : all_npcs() ) {
-        guy.activity->init_all_moves( guy );
+    for( Character &you : all_npcs() ) {
+        you.activity->init_all_moves( you );
     }
 }
 
@@ -1430,8 +1699,6 @@ bool game::cleanup_at_end()
         // Save the factions', missions and set the NPC's overmap coordinates
         // Npcs are saved in the overmap.
         save_factions_missions_npcs(); //missions need to be saved as they are global for all saves.
-        // save artifacts.
-        save_artifacts();
 
         // and the overmap, and the local map.
         save_maps(); //Omap also contains the npcs who need to be saved.
@@ -1698,26 +1965,30 @@ bool game::cleanup_at_end()
     // Clear dimension tracking state before clearing MAPBUFFER and item types.
     // Metadata must be cleared so stale pointers are not accessed after unload_data().
     fire_loader.clear( submap_loader );
-    kept_pocket_dimension_id_.clear();
+    kept_pocket_dimension_id_ = dimension_id();
     loaded_dimensions_.clear();
 
     // Clear all registered dimension slots.  With multiple simultaneous dimensions
     // (overworld + pocket + nether, etc.) there may be more than two active buffers,
     // so clearing only primary and the player's current dimension would leave orphaned
     // submap data in memory and potentially dangling itype* pointers after unload_data().
-    MAPBUFFER_REGISTRY.for_each( []( const std::string &, mapbuffer & buf ) {
+    MAPBUFFER_REGISTRY.for_each( []( const dimension_id &, mapbuffer & buf ) {
         buf.clear();
     } );
     // Clear ALL dimension overmapbuffers, not just the active one.
     // Without this, dimensions the player visited (e.g. pocket dimensions) leave
     // live overmaps in the registry whose settings pointers dangle after
     // the unload_data() call below clears region_settings_map.
-    for_each_overmapbuffer( []( const std::string &, overmapbuffer & buf ) {
+    for_each_overmapbuffer( []( const dimension_id &, overmapbuffer & buf ) {
         buf.clear();
     } );
 
     avatar &player_character = get_avatar();
     player_character = avatar();
+
+    // Unload active NPCs before cleaning up safe_reference records.
+    // Without this, cleanup_references() would find live mem_count entries.
+    unload_npcs();
 
     cleanup_references();
     cleanup_arenas();
@@ -1848,12 +2119,56 @@ void game::calc_driving_offset( vehicle *veh )
     set_driving_view_offset( point( offset.x, offset.y ) );
 }
 
+auto game::advance_time_action_tick() -> int
+{
+    const auto calendar_turns = action_time_scale::calendar_turns_for_next_tick(
+                                    time_action_scale_turn_remainder );
+    action_time_scale::set_calendar_turns_this_tick( calendar_turns );
+    calendar::turn += time_duration::from_turns( calendar_turns );
+    return calendar_turns;
+}
+
+auto game::reset_activity_fixed_window() -> void
+{
+    next_activity_fixed_window_check_ = calendar::turn_zero;
+    activity_fixed_window_force_normal_turn_ = false;
+    time_action_scale_turn_remainder = 0;
+}
+
+namespace
+{
+
+/// Applies weather to the avatar and updates its body temperature and wetness once per calendar
+/// turn of the tick. Each call steps, rolls or converges once, so a 10-turn tick needs 10 calls.
+auto update_weather_and_body( const bool decay_fields ) -> void
+{
+    auto &weather = get_weather();
+    auto &you = get_avatar();
+    action_time_scale::for_each_calendar_turn_this_tick( [&] {
+        if( g->get_levz() >= 0 && !you.is_underwater() )
+        {
+            handle_weather_effects( weather.weather_id, decay_fields );
+        }
+        you.update_bodytemp( get_map(), weather );
+        character_funcs::update_body_wetness( you, weather.get_precise() );
+        you.apply_wetness_morale( weather.temperature );
+        return true;
+    } );
+}
+
+} // namespace
+
 // MAIN GAME LOOP
 // Returns true if game is over (death, saved, quit, etc)
 bool game::do_turn()
 {
     ZoneScopedN( "game::do_turn" );
+    const auto reset_time_action_tick = on_out_of_scope( [this]() {
+        action_time_scale::set_calendar_turns_this_tick_to_next_tick(
+            time_action_scale_turn_remainder );
+    } );
     {
+        ZoneScopedN( "do_turn_initial_cleanup" );
         cleanup_arenas();
         if( is_game_over() ) {
             return cleanup_at_end();
@@ -1862,6 +2177,8 @@ bool game::do_turn()
     if( try_activity_fixed_window_skip() ) {
         return false;
     }
+    // A normal turn builds the lightmap, so the next window boundary compares with its light.
+    activity_skip_daylight_step_ = -1;
     const bool asleep = u.in_sleep_state();
     const auto vehperf = asleep && !character_funcs::is_driving( u ) &&
                          get_option<bool>( "SLEEP_SKIP_VEH" );
@@ -1869,15 +2186,16 @@ bool game::do_turn()
     const auto monperf = asleep && get_option<bool>( "SLEEP_SKIP_MON" );
     const auto npcperf = asleep && get_option<bool>( "SLEEP_SKIP_NPC" );
     {
+        ZoneScopedN( "do_turn_population_plots" );
         TracyPlot( "Total Monsters", static_cast<int64_t>( critter_tracker->size() ) );
         auto total_npcs = int64_t{ 0 };
         auto simulated_npcs = int64_t{ 0 };
-        for( const shared_ptr_fast<npc> &guy : active_npc ) {
-            if( !guy || guy->is_dead() ) {
+        for( const shared_ptr_fast<npc> &npc_ : active_npc ) {
+            if( !npc_ || npc_->is_dead() ) {
                 continue;
             }
             ++total_npcs;
-            if( guy->is_simulated() ) {
+            if( npc_->is_simulated() ) {
                 ++simulated_npcs;
             }
         }
@@ -1886,6 +2204,7 @@ bool game::do_turn()
     }
     // Actual stuff
     {
+        ZoneScopedN( "do_turn_calendar" );
         if( new_game ) {
             new_game = false;
         } else {
@@ -1893,33 +2212,38 @@ bool game::do_turn()
                 gamemode = std::make_unique<special_game>();
             }
             gamemode->per_turn();
-            calendar::turn += 1_turns;
+            advance_time_action_tick();
         }
     }
     // Reset dimension swap flag now that the map is fully loaded and turn is processing
     swapping_dimensions = false;
 
-    // Mark all lightmap and visibility caches dirty for this turn.  The first redraw will run
-    // generate_lightmap / update_visibility_cache; subsequent redraws within the same turn skip them.
+    // Mark visibility dirty for this turn. Lightmap dirtiness is derived from
+    // dynamic light state in build_map_cache and from explicit map mutations.
     {
-        m.invalidate_lightmap_caches();
+        ZoneScopedN( "do_turn_invalidate_visibility" );
         m.invalidate_visibility_caches();
+        mon_info_cache_dirty = true;
     }
 
     // starting a new turn, clear out temperature cache
     weather_manager &weather = get_weather();
     {
+        ZoneScopedN( "do_turn_clear_temp_cache" );
         weather.clear_temp_cache();
     }
 
     if( npcs_dirty ) {
+        ZoneScopedN( "do_turn_load_npcs" );
         load_npcs();
     }
 
     {
+        ZoneScopedN( "do_turn_timed_events" );
         timed_events.process();
     }
     {
+        ZoneScopedN( "do_turn_missions" );
         mission::process_all();
     }
     // If controlling a vehicle that is owned by someone else
@@ -1933,12 +2257,14 @@ bool game::do_turn()
     if( u.is_mounted() ) {
         u.check_mount_is_spooked();
     }
-    if( calendar::once_every( 1_days ) ) {
+    if( action_time_scale::once_every_this_tick( 1_days ) ) {
+        ZoneScopedN( "do_turn_overmap_mongroups" );
         get_overmapbuffer( current_dimension_id_ ).process_mongroups();
     }
 
     // Move hordes every 2.5 min
-    if( calendar::once_every( time_duration::from_minutes( 2.5 ) ) ) {
+    if( action_time_scale::once_every_this_tick( time_duration::from_minutes( 2.5 ) ) ) {
+        ZoneScopedN( "do_turn_overmap_hordes" );
         get_overmapbuffer( current_dimension_id_ ).move_hordes();
         if( u.has_trait( trait_HAS_NEMESIS ) ) {
             get_overmapbuffer( current_dimension_id_ ).move_nemesis();
@@ -1951,28 +2277,37 @@ bool game::do_turn()
     debug_hour_timer.print_time();
 
     {
-        u.update_body();
+        ZoneScopedN( "do_turn_update_body" );
+        u.update_body( action_time_scale::calendar_duration_this_tick() );
     }
 
     // Auto-save if autosave is enabled
     if( get_option<bool>( "AUTOSAVE" ) &&
-        calendar::once_every( 1_turns * get_option<int>( "AUTOSAVE_TURNS" ) ) &&
+        action_time_scale::once_every_this_tick( 1_turns * get_option<int>( "AUTOSAVE_TURNS" ) ) &&
         !u.is_dead_state() ) {
+        ZoneScopedN( "do_turn_autosave" );
         autosave();
     }
 
     {
+        ZoneScopedN( "do_turn_weather_update" );
         weather.update_weather();
         reset_light_level();
     }
 
     {
+        ZoneScopedN( "do_turn_pre_action_updates" );
         perhaps_add_random_npc();
+        if( player_visibility_refresh_allowed( u ) ) {
+            // If map cache needs to be updated visibility cache will handle it.
+            refresh_player_visibility_cache_if_needed( true, true );
+        }
         process_voluntary_act_interrupt();
         process_activity();
         update_performance_bubble();
     }
     if( !soundperf ) {
+        ZoneScopedN( "do_turn_player_sound" );
         // Sound information and is broken up into three main blocks: Player, Monsters, NPCs
         // Player is special in that they are immediatly informed of the sounds they made on their turn for displayed sound marker purposes
         // Each sound block is generally a map::cull_heard_sounds(), feeding the AI in question remaining sounds, and then moving said AI.
@@ -1990,6 +2325,7 @@ bool game::do_turn()
 
     if( !u.has_effect( effect_sleep ) || uquit == QUIT_WATCH ) {
         if( u.moves > 0 || uquit == QUIT_WATCH ) {
+            ZoneScopedN( "do_turn_player_action_loop" );
             while( u.moves > 0 || uquit == QUIT_WATCH ) {
                 cleanup_dead();
                 mon_info_update();
@@ -2010,7 +2346,11 @@ bool game::do_turn()
                 }
 
                 const auto moves_before_action = u.moves;
-                const auto handled_action = handle_action();
+                auto handled_action = false;
+                {
+                    ZoneScopedN( "do_turn_handle_action" );
+                    handled_action = handle_action();
+                }
                 if( handled_action ) {
                     ++moves_since_last_save;
                 }
@@ -2046,6 +2386,7 @@ bool game::do_turn()
     }
 
     if( driving_view_offset.x != 0 || driving_view_offset.y != 0 ) {
+        ZoneScopedN( "do_turn_driving_offset" );
         // Still have a view offset, but might not be driving anymore,
         // or the option has been deactivated,
         // might also happen when someone dives from a moving car.
@@ -2056,6 +2397,7 @@ bool game::do_turn()
 
     // No-scent debug mutation has to be processed here or else it takes time to start working
     {
+        ZoneScopedN( "do_turn_scent" );
         if( !u.has_active_bionic( bionic_id( "bio_scent_mask" ) ) &&
             !u.has_trait( trait_id( "DEBUG_NOSCENT" ) ) ) {
             scent.set( u.bub_pos(), u.scent, u.get_type_of_scent() );
@@ -2066,10 +2408,12 @@ bool game::do_turn()
 
     // We need floor cache before checking falling 'n stuff
     {
+        ZoneScopedN( "do_turn_build_floor_caches" );
         m.build_floor_caches();
     }
 
     if( !vehperf ) {
+        ZoneScopedN( "do_turn_vehicle_physics" );
         m.process_falling();
         autopilot_vehicles();
         m.vehmove();
@@ -2079,9 +2423,19 @@ bool game::do_turn()
         m.process_items();
     }
     {
+        // Deferred drains must run before monmove()'s cleanup_dead() frees their sources.
+        ZoneScopedN( "do_turn_explosions_after_items" );
+        auto &explosions = explosion_handler::get_explosion_queue();
+        if( explosions.take_deferred_drain_request() ) {
+            explosions.execute();
+        }
+    }
+    {
+        ZoneScopedN( "do_turn_creature_in_field" );
         m.creature_in_field( u );
     }
     {
+        ZoneScopedN( "do_turn_distribution_trackers" );
         for( auto &[dim_id, tracker_ptr] : grid_trackers_ ) {
             if( tracker_ptr ) {
                 tracker_ptr->update( calendar::turn );
@@ -2089,33 +2443,43 @@ bool game::do_turn()
         }
     }
     {
+        ZoneScopedN( "do_turn_dimension_ticks" );
         tick_portal_links();
         tick_temporary_pocket_dimensions();
         tick_vehicle_portal_taps();
     }
     {
+        ZoneScopedN( "do_turn_fluid_grid" );
         fluid_grid::update( calendar::turn );
     }
 
     // Update vision caches for monsters. If this turns out to be expensive,
     // consider a stripped down cache just for monsters.
     {
-        m.build_map_cache( get_levz(), true );
+        ZoneScopedN( "do_turn_monster_visibility_cache" );
+        m.build_map_cache( get_levz(), false );
+        // Overlap the player's visibility pass with the rest of the turn.
+        if( player_visibility_refresh_allowed( u ) ) {
+            m.begin_visibility_prefetch( u.bub_pos().z() );
+        }
     }
     // This has to be done after updating our map caches, as sound propagation relies on terrain.
     if( !soundperf ) {
+        ZoneScopedN( "do_turn_sound_before_monsters" );
         // Cull stale sounds that have been heard by everyone. Should nominally catch all stale sounds made by the player on the prior turn.
         m.cull_heard_sounds();
         // Apply sounds from previous turn to monster AI.
         // Process sounds marks all sounds in the sound_caches vector as heard by monsters.
-        sounds::process_sounds();
+        sounds::process_sounds( soundperf );
     }
 
     if( !monperf ) {
+        ZoneScopedN( "do_turn_monmove" );
         monmove();
     }
 
     if( !soundperf ) {
+        ZoneScopedN( "do_turn_sound_before_npcs" );
         // Cull any noises that have already been heard by everyone. This should generally cull all stale sounds made by monsters on the prior turn.
         m.cull_heard_sounds();
         // Batch floodfill sounds made by monsters or other qued sources.
@@ -2126,28 +2490,40 @@ bool game::do_turn()
     }
 
     if( !npcperf ) {
+        ZoneScopedN( "do_turn_npcmove" );
         npcmove();
     } else {
+        ZoneScopedN( "do_turn_sleep_skip_npc_process" );
         sleep_skip_npc_process();
     }
-    if( calendar::once_every( 5_minutes ) ) {
+    if( action_time_scale::once_every_this_tick( 5_minutes ) ) {
+        ZoneScopedN( "do_turn_overmap_npc_move" );
         overmap_npc_move();
     }
 
     if( !soundperf ) {
+        ZoneScopedN( "do_turn_sound_after_npcs" );
         // Floodfill any sounds cued up by NPCs during their respective turns or from other sources.
         m.batch_flood_fill_sounds();
     }
     // We want to clear our floodfill que anyways, so that sounds dont accumulate in the que if soundperf is on.
     // This function will also print a debug sound diagnostic to the log if !soundperf.
     {
+        ZoneScopedN( "do_turn_clear_floodfill" );
         sounds::clear_floodfill_que( soundperf );
     }
-    update_stair_monsters();
-    mon_info_update();
+    {
+        ZoneScopedN( "do_turn_update_stair_monsters" );
+        update_stair_monsters();
+    }
+    {
+        ZoneScopedN( "do_turn_final_mon_info_update" );
+        mon_info_update();
+    }
     {
         ZoneScopedN( "do_turn_player_process_turn" );
         u.process_turn();
+        u.process_items();
     }
 
     {
@@ -2156,33 +2532,35 @@ bool game::do_turn()
     }
 
     {
+        ZoneScopedN( "do_turn_explosions" );
         explosion_handler::get_explosion_queue().execute();
     }
     {
+        ZoneScopedN( "do_turn_cleanup_dead" );
         cleanup_dead();
     }
 
     if( u.moves < 0 && get_option<bool>( "FORCE_REDRAW" ) ) {
+        ZoneScopedN( "do_turn_force_redraw" );
         ui_manager::redraw();
         refresh_display();
     }
 
-    if( get_levz() >= 0 && !u.is_underwater() ) {
-        handle_weather_effects( weather.weather_id );
+    {
+        ZoneScopedN( "do_turn_weather_bodytemp_wetness" );
+        update_weather_and_body( true );
     }
 
-    handle_wait_activity_redraw();
-
     {
-        u.update_bodytemp( m, weather );
-        character_funcs::update_body_wetness( u, get_weather().get_precise() );
-        u.apply_wetness_morale( weather.temperature );
+        ZoneScopedN( "do_turn_wait_activity_redraw" );
+        handle_wait_activity_redraw();
     }
 
     if( !u.is_deaf() ) {
         sfx::remove_hearing_loss();
     }
     {
+        ZoneScopedN( "do_turn_sfx" );
         sfx::do_danger_music();
         sfx::do_vehicle_engine_sfx();
         sfx::do_vehicle_exterior_engine_sfx();
@@ -2190,7 +2568,10 @@ bool game::do_turn()
     }
 
     // Tick all loaded submaps: fields for every submap, items/vehicles for batch-eligible ones.
-    world_tick();
+    {
+        ZoneScopedN( "do_turn_world_tick" );
+        world_tick();
+    }
 
     // Fire-spread (and other non-bubble) requests created during world_tick()
     // must be realised before the next turn.  Let the load manager diff
@@ -2198,14 +2579,22 @@ bool game::do_turn()
     // Ensure trackers exist for all active dimensions before update() fires
     // on_submap_loaded events (mirrors the logic in load_map / update_map).
     for( const auto &dim_id : submap_loader.active_dimensions() ) {
+        ZoneScopedN( "do_turn_ensure_distribution_trackers" );
         ensure_distribution_grid_tracker_for( dim_id );
     }
-    submap_loader.update_lazy_border_focus( current_dimension_id_, u.abs_pos() );
-    submap_loader.update();
+    {
+        ZoneScopedN( "do_turn_lazy_border_focus" );
+        submap_loader.update_lazy_border_focus( current_dimension_id_, u.abs_pos() );
+    }
+    {
+        ZoneScopedN( "do_turn_submap_loader_update" );
+        submap_loader.update( is_draw_tiles_mode() );
+    }
     // Destroy trackers for non-primary dimensions with no remaining tracked submaps.
     {
+        ZoneScopedN( "do_turn_cleanup_distribution_trackers" );
         for( auto it = grid_trackers_.begin(); it != grid_trackers_.end(); ) {
-            if( !it->first.empty() && !it->second->has_tracked_submaps() ) {
+            if( !it->first.is_empty() && !it->second->has_tracked_submaps() ) {
                 submap_loader.remove_listener( it->second.get() );
                 it = grid_trackers_.erase( it );
             } else {
@@ -2216,15 +2605,8 @@ bool game::do_turn()
 
     // Finally, clear pathfinding cache
     {
+        ZoneScopedN( "do_turn_clear_pathfinding" );
         Pathfinding::clear_d_maps();
-    }
-
-    // Drain the OS input buffer so key-repeat events generated during world
-    // processing don't accumulate and drive movement after key release.  Keep
-    // input while activity or auto-move interruption checks are active, so
-    // pause/menu keys can still stop long-running actions.
-    if( !u.activity && !u.has_destination() ) {
-        inp_mngr.pump_events();
     }
 
     return false;
@@ -2263,7 +2645,7 @@ void game::process_voluntary_act_interrupt()
     int64_t difference = std::chrono::duration_cast<std::chrono::milliseconds>
                          ( now - last_poll ).count();
 
-    if( difference > 100 ) {
+    if( replay::value( difference > 100 ) ) {
         handle_key_blocking_activity();
         last_poll = now;
     }
@@ -2290,8 +2672,46 @@ void game::process_activity()
     }
 
     while( u.moves > 0 && *u.activity ) {
+        const auto before_activity_id = u.activity->id();
+        const auto before_activity_moves_left = u.activity->get_moves_left();
+        const auto before_avatar_moves = u.moves;
+        const auto freeze_non_calendar_activity = debug_infinite_speed_can_freeze_time() &&
+                !activity_uses_calendar_duration_progress( before_activity_id );
+
         u.activity->do_turn( u );
+
+        if( !freeze_non_calendar_activity ) {
+            continue;
+        }
+
+        const auto activity_finished = !u.activity || !*u.activity;
+        const auto activity_changed = !activity_finished && u.activity->id() != before_activity_id;
+        const auto activity_progressed = !activity_finished &&
+                                         u.activity->get_moves_left() < before_activity_moves_left;
+        if( activity_finished || activity_changed || activity_progressed ) {
+            restore_debug_infinite_speed_moves( before_avatar_moves );
+        }
     }
+}
+
+auto game::debug_infinite_speed_can_freeze_time() const -> bool
+{
+    if( !u.has_trait( trait_DEBUG_INFINITE_SPEED ) ) {
+        return false;
+    }
+    if( !u.activity || !*u.activity ) {
+        return true;
+    }
+    return !activity_uses_calendar_duration_progress( u.activity->id() );
+}
+
+auto game::restore_debug_infinite_speed_moves( const int minimum_moves ) -> void
+{
+    if( !debug_infinite_speed_can_freeze_time() ) {
+        return;
+    }
+    const auto minimum_turn_moves = std::max( minimum_moves, action_time_scale::base_moves_per_turn );
+    u.moves = std::max( u.moves, minimum_turn_moves );
 }
 
 auto game::activity_fixed_window_duration() -> time_duration
@@ -2313,98 +2733,139 @@ auto game::has_activity_skip_relevant_vehicle() -> bool
 {
     return std::ranges::any_of( m.get_vehicles(), []( const wrapped_vehicle & wrapped ) {
         const vehicle *veh = wrapped.v;
-        return veh != nullptr &&
-               ( veh->is_moving() || veh->vertical_velocity != 0 || veh->skidding ||
-                 veh->is_falling || veh->engine_on || veh->is_autodriving ||
-                 veh->is_following || veh->is_patrolling || veh->autopilot_on ||
-                 veh->is_alarm_on || veh->check_environmental_effects ||
-                 veh->total_accessory_epower_w() < 0 );
+        if( !log_activity_skip_state ) {
+            return veh != nullptr &&
+                   ( veh->is_moving() || veh->vertical_velocity != 0 || veh->skidding ||
+                     veh->is_falling || veh->is_autodriving || veh->is_following ||
+                     veh->is_patrolling || veh->autopilot_on || veh->is_alarm_on );
+        }
+        if( veh == nullptr ) {
+            return false;
+        }
+        if( veh->is_moving() || veh->vertical_velocity != 0 || veh->is_falling ) {
+            add_msg( "Vehicles are actively moving, cannot skip time" );
+            return true;
+        }
+        if( veh->skidding ) {
+            add_msg( "Vehicles are skidding, cannot skip time" );
+            return true;
+        }
+        if( veh->is_autodriving || veh->is_following || veh->is_patrolling || veh->autopilot_on ) {
+            add_msg( "Vehicles are autodriving, cannot skip time" );
+            return true;
+        }
+        if( veh->is_alarm_on ) {
+            add_msg( "Vehicle alarm is actively going off..." );
+            return true;
+        }
+        return false;
     } );
 }
 
-auto game::has_activity_skip_active_fire() -> bool
+namespace
 {
-    const auto submap_has_active_fire = []( submap & sm ) {
-        if( sm.field_count == 0 ) {
-            return false;
-        }
-        for( const auto &local : sm.field_cache ) {
-            auto &curfield = sm.get_field( local );
-            for( auto &field_pair : curfield ) {
-                auto &cur = field_pair.second;
-                if( cur.is_field_alive() && cur.get_field_type().obj().has_fire ) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
 
-    const auto zmin = m.has_zlevels() ? -OVERMAP_DEPTH : m.get_abs_sub().z();
-    const auto zmax = m.has_zlevels() ? OVERMAP_HEIGHT : m.get_abs_sub().z();
-    const auto axis = std::views::iota( 0, m.getmapsize() );
-    for( const auto x : axis ) {
-        for( const auto y : axis ) {
-            const auto p = point_bub_sm( x, y );
-            for( const auto z : std::views::iota( zmin, zmax + 1 ) ) {
-                auto *sm = m.get_submap_at_grid( tripoint_bub_sm( p, z ) );
-                if( sm != nullptr && submap_has_active_fire( *sm ) ) {
-                    return true;
-                }
-            }
-        }
-    }
+auto submap_has_fire( const submap &sm ) -> bool
+{
+    return sm.field_count > 0 && std::ranges::any_of( sm.field_cache, [&]( const point_sm_ms & local ) {
+        return std::ranges::any_of( sm.get_field( local ), []( const auto & field_pair ) {
+            const auto &cur = field_pair.second;
+            return cur.is_field_alive() && cur.get_field_type().obj().has_fire;
+        } );
+    } );
+}
 
-    auto has_fire = false;
-    const auto current_dim = m.get_bound_dimension();
-    MAPBUFFER_REGISTRY.for_each( [&]( const std::string & dim, mapbuffer & mb ) {
-        if( has_fire || ( pocket_simulation_level == pocket_sim_level::off && !dim.empty() ) ) {
+/// Simulated submaps with a fire.
+auto activity_skip_fire_submaps() -> activity_skip_fire_submap_list
+{
+    auto fire_submaps = activity_skip_fire_submap_list{};
+    MAPBUFFER_REGISTRY.for_each( [&]( const dimension_id & dim, mapbuffer & mb ) {
+        if( !simulates_dimension( dim ) ) {
             return;
         }
-        mb.for_each_submap( [&]( std::pair<const tripoint_abs_sm, std::unique_ptr<submap>> &entry ) {
-            if( has_fire ) {
-                return;
-            }
-            auto &[pos_sm, sm_ptr] = entry;
-            if( ( dim == current_dim && m.contains_abs_sm( pos_sm ) ) ||
-                !sm_ptr ||
-                !submap_loader.is_in_simulated_set( dim, pos_sm ) ) {
-                return;
-            }
-            if( submap_has_active_fire( *sm_ptr ) ) {
-                has_fire = true;
-                return;
+        mb.for_each_simulated_submap( [&]( const tripoint_abs_sm & pos, submap & sm ) {
+            if( submap_has_fire( sm ) ) {
+                fire_submaps.emplace_back( dim, pos );
             }
         } );
     } );
-    return has_fire;
+    return fire_submaps;
 }
+
+/// Adds the simulated neighbors of listed submaps that a fire has reached. A new submap first runs
+/// the batch step for the turns since its last_touched time.
+auto add_activity_skip_fire_neighbors( activity_skip_fire_submap_list &fire_submaps ) -> void
+{
+    // Fire moves at most one tile per turn, so a fire that leaves a submap is in one of its 26
+    // neighbors.
+    for( auto i = std::size_t{ 0 }, listed = fire_submaps.size(); i < listed; ++i ) {
+        const auto [dim, pos] = fire_submaps[i];
+        auto &mb = MAPBUFFER_REGISTRY.get( dim );
+        for( const auto &nbr : tripoint_range<tripoint_abs_sm>( pos + tripoint_rel_sm( -1, -1, -1 ),
+                pos + tripoint_rel_sm( 1, 1, 1 ) ) ) {
+            auto *sm = mb.get_submap( nbr );
+            if( sm && submap_has_fire( *sm ) &&
+                !std::ranges::contains( fire_submaps, std::pair{ dim, nbr } ) ) {
+                run_submap_batch_turns( *sm, to_turns<int>( calendar::turn - sm->last_touched ) );
+                fire_submaps.emplace_back( dim, nbr );
+            }
+        }
+    }
+}
+
+} // namespace
 
 auto game::can_activity_fixed_window_skip( const time_duration &duration ) -> bool
 {
     if( new_game || queue_screenshot || uquit == QUIT_WATCH ) {
+        if( log_activity_skip_state ) {
+            add_msg( "Preparing quitting or screenshot, skip state impossible" );
+        }
         return false;
     }
     if( duration <= 0_turns || !get_weather().weather_id ||
         get_weather().nextweather <= calendar::turn ) {
+        if( log_activity_skip_state ) {
+            add_msg( "Need to process weather" );
+        }
         return false;
     }
-    if( !u.activity || !*u.activity || u.activity->complete() || u.has_destination() ||
-        u.is_mounted() ) {
+    if( debug_infinite_speed_can_freeze_time() ) {
+        if( log_activity_skip_state ) {
+            add_msg( "Time is frozen" );
+        }
         return false;
     }
-    if( u.activity->id() == ACT_AUTODRIVE || !u.activity->rooted() ||
-        !u.activity->has_idle_bubble_effect() || u.activity->has_special_turns() ||
-        !u.activity->assistants().empty() ) {
-        return false;
+    if( !u.in_sleep_state() ) {
+        // Skip time with an autowalk target too. Auto mining sets one, and the avatar walks there
+        // after the activity ends.
+        if( !u.activity || !*u.activity || u.activity->complete() || u.is_mounted() ) {
+            if( log_activity_skip_state ) {
+                if( !u.activity || !*u.activity || u.activity->complete() ) {
+                    add_msg( "Activity is null" );
+                }
+                if( u.is_mounted() ) {
+                    add_msg( "You are currently mounted on something" );
+                }
+            }
+            return false;
+        }
+        const auto act_id = u.activity->id();
+        // It should be given autodrive does not
+        if( act_id == ACT_AUTODRIVE ) {
+            return false;
+        }
+        if( !u.activity->time_skip() ) {
+            if( log_activity_skip_state ) {
+                add_msg( "Activity cannot be time skipped" );
+            }
+            return false;
+        }
     }
     if( u.in_vehicle && u.controlling_vehicle ) {
-        return false;
-    }
-    if( m.field_at( u.bub_pos() ).field_count() > 0 ) {
-        return false;
-    }
-    if( has_activity_skip_active_fire() ) {
+        if( log_activity_skip_state ) {
+            add_msg( "You are controlling a vehicle" );
+        }
         return false;
     }
     if( has_activity_skip_relevant_vehicle() ) {
@@ -2412,9 +2873,15 @@ auto game::can_activity_fixed_window_skip( const time_duration &duration ) -> bo
     }
     if( const std::optional<time_point> event_time = timed_events.next_event_time();
         event_time && *event_time <= calendar::turn + duration ) {
+        if( log_activity_skip_state ) {
+            add_msg( "Upcoming timed event, cannot skip time" );
+        }
         return false;
     }
     if( has_activity_skip_blocking_npc_state() ) {
+        if( log_activity_skip_state ) {
+            add_msg( "New NPCs generated, cannot skip time" );
+        }
         return false;
     }
     return true;
@@ -2446,9 +2913,34 @@ auto game::execute_activity_fixed_window_skip( const time_duration &duration ) -
     weather_manager &weather = get_weather();
     const auto starting_activity = u.activity->id();
     auto activity_monsters = activity_monmove_cache {};
-    for( const auto turn_index : std::views::iota( 0, to_turns<int>( duration ) ) ) {
-        static_cast<void>( turn_index );
-        if( is_game_over() || !u.activity || !*u.activity ) {
+    const auto requested_turns = to_turns<int>( duration );
+    // The window processes the fields of submaps with a fire every tick.
+    auto fire_submaps = activity_skip_fire_submaps();
+    // Process and clear the sounds of each tick as do_turn does. Skip them as do_turn does while
+    // asleep with SLEEP_SKIP_SOUND.
+    const auto sound_skip = activity_skip_sound_skip || ( u.in_sleep_state() &&
+                            get_option<bool>( "SLEEP_SKIP_SOUND" ) );
+    // A monster or NPC that appears stops the fast-forward. Time for this turn already passed, so
+    // finish the turn for the player first.
+    auto window_ends = false;
+    const auto end_window = [&]( const char *reason ) {
+        activity_fixed_window_force_normal_turn_ = true;
+        window_ends = true;
+        if( log_activity_skip_state ) {
+            add_msg( reason );
+        }
+    };
+    while( !window_ends && skipped_turns < requested_turns ) {
+        if( is_game_over() || ( ( !u.activity || !*u.activity ) && !u.in_sleep_state() ) ) {
+            if( log_activity_skip_state ) {
+                add_msg( "Activity lost, cannot skip time" );
+            }
+            break;
+        }
+
+        const auto calendar_turns = action_time_scale::calendar_turns_for_remainder(
+                                        time_action_scale_turn_remainder );
+        if( skipped_turns > 0 && skipped_turns + calendar_turns > requested_turns ) {
             break;
         }
 
@@ -2456,8 +2948,8 @@ auto game::execute_activity_fixed_window_skip( const time_duration &duration ) -
             gamemode = std::make_unique<special_game>();
         }
         gamemode->per_turn();
-        calendar::turn += 1_turns;
-        ++skipped_turns;
+        const auto tick_turns = advance_time_action_tick();
+        skipped_turns += tick_turns;
         swapping_dimensions = false;
         weather.clear_temp_cache();
         reset_light_level();
@@ -2465,10 +2957,10 @@ auto game::execute_activity_fixed_window_skip( const time_duration &duration ) -
         const auto monster_count = critter_tracker->size();
         timed_events.process();
         mission::process_all();
-        if( calendar::once_every( 1_days ) ) {
+        if( action_time_scale::once_every_this_tick( 1_days ) ) {
             get_overmapbuffer( current_dimension_id_ ).process_mongroups();
         }
-        if( calendar::once_every( time_duration::from_minutes( 2.5 ) ) ) {
+        if( action_time_scale::once_every_this_tick( time_duration::from_minutes( 2.5 ) ) ) {
             get_overmapbuffer( current_dimension_id_ ).move_hordes();
             if( u.has_trait( trait_HAS_NEMESIS ) ) {
                 get_overmapbuffer( current_dimension_id_ ).move_nemesis();
@@ -2476,68 +2968,118 @@ auto game::execute_activity_fixed_window_skip( const time_duration &duration ) -
             m.spawn_monsters( false );
         }
         if( get_option<bool>( "AUTOSAVE" ) &&
-            calendar::once_every( 1_turns * get_option<int>( "AUTOSAVE_TURNS" ) ) &&
+            action_time_scale::once_every_this_tick( 1_turns * get_option<int>( "AUTOSAVE_TURNS" ) ) &&
             !u.is_dead_state() ) {
             autosave();
         }
         perhaps_add_random_npc();
         if( npcs_dirty || critter_tracker->size() != monster_count ) {
-            activity_fixed_window_force_normal_turn_ = true;
-            break;
+            end_window( "NPC added, cannot skip time" );
         }
 
         debug_hour_timer.print_time();
-        u.update_body();
+        // Regenerate stamina before the activity as do_turn does. A finish such as filling a pit
+        // spends stamina, and the window must not regenerate it after that.
+        u.update_stamina( tick_turns );
         process_voluntary_act_interrupt();
-        if( !u.activity || !*u.activity ) {
-            break;
-        }
-
         process_activity();
+        if( !sound_skip ) {
+            m.cull_heard_sounds();
+            sounds::process_sound_markers( &u );
+            if( u.is_deaf() ) {
+                sfx::do_hearing_loss();
+            }
+        }
+        std::ranges::for_each( fire_submaps, [&]( const auto & fire_submap ) {
+            const auto &[dim, pos] = fire_submap;
+            auto &mb = MAPBUFFER_REGISTRY.get( dim );
+            if( auto *sm = mb.lookup_submap_in_memory( pos ) ) {
+                process_fields_in_submap( dim, *sm, pos, mb );
+            }
+        } );
+        add_activity_skip_fire_neighbors( fire_submaps );
         if( is_game_over() ) {
+            if( log_activity_skip_state ) {
+                add_msg( "You died, cannot skip time" );
+            }
             break;
         }
-        if( npcs_dirty || critter_tracker->size() != monster_count ) {
-            activity_fixed_window_force_normal_turn_ = true;
-            break;
+        if( !window_ends && ( npcs_dirty || critter_tracker->size() != monster_count ) ) {
+            end_window( "NPC or monster added, cannot skip time" );
         }
-        const auto activity_continues = u.activity && *u.activity &&
-                                        u.activity->id() == starting_activity;
+        const auto activity_continues = ( u.activity && *u.activity &&
+                                          u.activity->id() == starting_activity ) ||
+                                        u.in_sleep_state();
 
         if( m.has_field_at( u.bub_pos() ) ) {
             m.creature_in_field( u );
         }
-        for( auto &[dim_id, tracker_ptr] : grid_trackers_ ) {
-            if( tracker_ptr ) {
-                tracker_ptr->update( calendar::turn );
-            }
-        }
         tick_portal_links();
         tick_temporary_pocket_dimensions();
         tick_vehicle_portal_taps();
-        fluid_grid::update( calendar::turn );
 
         const auto has_active_npcs = std::ranges::any_of( active_npc,
-        []( const shared_ptr_fast<npc> &guy ) {
-            return guy && !guy->is_dead();
+        []( const shared_ptr_fast<npc> &npc_ ) {
+            return npc_ && !npc_->is_dead();
         } );
-        if( critter_tracker->size() > 0 || has_active_npcs ) {
-            sounds::process_sounds();
-            m.build_map_cache( get_levz(), true );
+        if( !window_ends ) {
+            if( !sound_skip ) {
+                m.cull_heard_sounds();
+                sounds::process_sounds();
+            }
+            if( ( critter_tracker->size() > 0 && !activity_skip_mon_skip ) ||
+                ( has_active_npcs && !activity_skip_npc_skip ) ) {
+                m.build_map_cache( get_levz(), true );
+            }
             if( critter_tracker->size() > 0 ) {
-                monmove( monster_activity_ai_mode::activity_skip, &activity_monsters );
-                if( critter_tracker->size() != monster_count ) {
-                    activity_fixed_window_force_normal_turn_ = true;
-                    break;
+                if( !activity_skip_mon_skip ) {
+                    monmove( monster_activity_ai_mode::activity_skip, &activity_monsters );
+                    if( critter_tracker->size() != monster_count ) {
+                        end_window( "Monster added, cannot skip time" );
+                    }
+                } else {
+                    for( const shared_ptr_fast<monster> &mon_ptr : critter_tracker->get_monsters_list() ) {
+                        // Solves the lack of processing for pets issue
+                        if( mon_ptr && !mon_ptr->is_dead() ) {
+                            mon_ptr->process_items();
+                        }
+                    }
                 }
             }
-            if( has_active_npcs ) {
-                npcmove();
-                if( npcs_dirty || critter_tracker->size() != monster_count ) {
-                    activity_fixed_window_force_normal_turn_ = true;
-                    break;
+            if( !sound_skip ) {
+                m.cull_heard_sounds();
+                m.batch_flood_fill_sounds();
+                sounds::process_sounds_npc();
+            }
+            if( has_active_npcs && !window_ends ) {
+                if( !activity_skip_npc_skip ) {
+                    npcmove();
+                    if( npcs_dirty || critter_tracker->size() != monster_count ) {
+                        end_window( "NPC or monster added, cannot skip time" );
+                    }
+                } else {
+                    for( npc &npc_ : g->all_npcs() ) {
+                        // Don't process NPCs in unloaded submaps like a LEMON
+                        ZoneScopedN( "activity_skip_npc_process_turn" );
+                        if( !npc_.is_simulated() ) {
+                            continue;
+                        }
+                        if( !npc_.has_effect( effect_npc_suspend ) ) {
+                            // A bit more expensive then players & idle, but still
+                            // A ton cheaper then NPCs normally
+                            // While not messing any activities up
+                            npc_.process_turn();
+                            if( npc_.has_player_activity() ) {
+                                npc_.execute_action( "npc_player_activity" );
+                            }
+                        }
+                    }
                 }
             }
+            if( !sound_skip ) {
+                m.batch_flood_fill_sounds();
+            }
+            sounds::clear_floodfill_que( sound_skip );
         }
 
         {
@@ -2551,68 +3093,103 @@ auto game::execute_activity_fixed_window_skip( const time_duration &duration ) -
         explosion_handler::get_explosion_queue().execute();
         cleanup_dead();
 
-        if( get_levz() >= 0 && !u.is_underwater() ) {
-            handle_weather_effects( weather.weather_id );
-        }
-        u.update_bodytemp( m, weather );
-        character_funcs::update_body_wetness( u, get_weather().get_precise() );
-        u.apply_wetness_morale( weather.temperature );
+        update_weather_and_body( false );
         u.volume = 0;
 
-        if( !activity_continues || u.activity->complete() ) {
+        if( !activity_continues || ( !u.in_sleep_state() && u.activity->complete() ) ) {
             break;
         }
     }
-    run_activity_skip_batch_turns( skipped_turns );
+    handle_bulk_weather_field_decay( weather.weather_id, skipped_turns );
+    run_activity_skip_batch_turns( skipped_turns, fire_submaps );
     return skipped_turns;
 }
 
-auto game::run_activity_skip_batch_turns( const int skipped_turns ) -> void
+auto game::run_activity_skip_batch_turns( const int skipped_turns,
+        const activity_skip_fire_submap_list &fire_submaps ) -> void
 {
     if( skipped_turns <= 0 ) {
         return;
     }
 
+    // Process the items of a submap that loaded during the window only for the turns since it loaded.
+    auto item_turns = std::unordered_map<const submap *, int> {};
+    const auto do_emits = calendar::ticks_between(
+                              calendar::turn - time_duration::from_turns( skipped_turns ),
+                              calendar::turn, furniture_emit_interval ) > 0;
+    auto emitter_submaps = std::vector<tripoint_abs_sm> {};
     {
         ZoneScopedN( "activity_fixed_window_batch_submaps" );
-        const auto zmin = m.has_zlevels() ? -OVERMAP_DEPTH : m.get_abs_sub().z();
-        const auto zmax = m.has_zlevels() ? OVERMAP_HEIGHT : m.get_abs_sub().z();
-        const auto axis = std::views::iota( 0, m.getmapsize() );
-        for( const auto x : axis ) {
-            for( const auto y : axis ) {
-                const auto p = point_bub_sm( x, y );
-                for( const auto z : std::views::iota( zmin, zmax + 1 ) ) {
-                    auto *sm = m.get_submap_at_grid( tripoint_bub_sm( p, z ) );
-                    if( sm == nullptr ) {
-                        continue;
-                    }
-                    run_submap_batch_turns( *sm, skipped_turns );
-                    sm->last_touched = calendar::turn;
-                }
-            }
-        }
-
-        const auto current_dim = m.get_bound_dimension();
-        MAPBUFFER_REGISTRY.for_each( [&]( const std::string & dim, mapbuffer & mb ) {
-            if( pocket_simulation_level == pocket_sim_level::off && !dim.empty() ) {
+        MAPBUFFER_REGISTRY.for_each( [&]( const dimension_id & dim, mapbuffer & mb ) {
+            if( !simulates_dimension( dim ) ) {
                 return;
             }
-            mb.for_each_submap( [&]( std::pair<const tripoint_abs_sm, std::unique_ptr<submap>> &entry ) {
-                auto &[pos_sm, sm_ptr] = entry;
-                if( ( dim == current_dim && m.contains_abs_sm( pos_sm ) ) ||
-                    !sm_ptr || !submap_loader.is_in_simulated_set( dim, pos_sm ) ) {
-                    return;
+            mb.for_each_simulated_submap( [&]( const tripoint_abs_sm & pos, submap & sm ) {
+                if( !std::ranges::contains( fire_submaps, std::pair{ dim, pos } ) ) {
+                    // A submap that loaded during the window aged up to its load time already.
+                    run_submap_batch_turns( sm, to_turns<int>( calendar::turn - sm.last_touched ) );
+                } else {
+                    // The window processed the fields of this submap every tick.
+                    std::ranges::for_each( sm.vehicles, []( const auto & veh ) {
+                        if( veh ) {
+                            veh->update_time( calendar::turn, true );
+                        }
+                    } );
                 }
-                run_submap_batch_turns( *sm_ptr, skipped_turns );
-                sm_ptr->last_touched = calendar::turn;
+                item_turns.emplace( &sm, std::min( skipped_turns,
+                                                   to_turns<int>( calendar::turn - sm.last_touched ) ) );
+                sm.last_touched = calendar::turn;
+                if( do_emits && dim.is_empty() && !sm.field_emitter_tiles().empty() ) {
+                    emitter_submaps.push_back( pos );
+                }
             } );
         } );
     }
 
     {
-        ZoneScopedN( "activity_fixed_window_flush_items" );
-        m.process_items();
+        ZoneScopedN( "do_map_process_items" );
+        m.process_items( [&]( const submap & sm ) {
+            const auto turns = item_turns.find( &sm );
+            return turns == item_turns.end() ? skipped_turns : turns->second;
+        } );
     }
+
+    {
+        u.update_body( time_duration::from_turns( skipped_turns ), false );
+    }
+
+    {
+        ZoneScopedN( "do_player_process_items" );
+        u.process_items( skipped_turns );
+    }
+    if( activity_skip_npc_skip ) {
+        ZoneScopedN( "do_npc_process_items" );
+        for( npc &npc_ : g->all_npcs() ) {
+            npc_.process_items( skipped_turns );
+        }
+    }
+
+    {
+        ZoneScopedN( "activity_fixed_window_distribution_grid_update" );
+        for( auto &[dim_id, tracker_ptr] : grid_trackers_ ) {
+            if( tracker_ptr ) {
+                tracker_ptr->update( calendar::turn );
+            }
+        }
+    }
+    {
+        ZoneScopedN( "activity_fixed_window_fluid_grid_update" );
+        fluid_grid::update( calendar::turn );
+    }
+    // Emit once for the whole window, so heaters keep a room warm while the player waits or sleeps.
+    // Do it after the gas decay above, and after the grid update turns off furniture without power.
+    auto &primary_buffer = MAPBUFFER_REGISTRY.primary();
+    for( const auto &pos : emitter_submaps ) {
+        if( const auto *sm = primary_buffer.lookup_submap_in_memory( pos ) ) {
+            emit_furniture_fields( m, *sm, pos );
+        }
+    }
+
     explosion_handler::get_explosion_queue().execute();
     cleanup_dead();
     Pathfinding::clear_d_maps();
@@ -2625,9 +3202,21 @@ auto game::run_activity_cadence_boundary() -> void
     weather.clear_temp_cache();
     weather.update_weather();
     reset_light_level();
-    m.invalidate_lightmap_caches();
+    // execute_activity_fixed_window_skip skips the lightmap. Build it when the daylight changed
+    // since the last build, so sleep, study and NPCs read the light of dawn and dusk, and for an
+    // activity that the light slows. Steps of 0.25 match the light signature of build_map_cache.
+    // Sunlight also reaches open tiles below ground, so read the daylight of z-level 0.
+    const auto daylight_step = static_cast<int>( std::lround( natural_light_level( 0 ) * 4 ) );
+    if( daylight_step != activity_skip_daylight_step_ ||
+        ( u.activity && u.activity->light_affected() ) ) {
+        activity_skip_daylight_step_ = daylight_step;
+        m.build_map_cache( get_levz() );
+    } else {
+        m.invalidate_lightmap_caches();
+    }
     m.invalidate_visibility_caches();
-    if( calendar::once_every( activity_time_cadence::fixed_window() ) ) {
+    mon_info_cache_dirty = true;
+    if( action_time_scale::once_every_this_tick( activity_time_cadence::fixed_window() ) ) {
         overmap_npc_move();
     }
     Pathfinding::clear_d_maps();
@@ -2639,19 +3228,44 @@ auto game::try_activity_fixed_window_skip() -> bool
     ZoneScopedN( "activity_fixed_window_try" );
     if( activity_fixed_window_force_normal_turn_ ) {
         activity_fixed_window_force_normal_turn_ = false;
+        if( log_activity_skip_state ) {
+            add_msg( "Forced Normal Turn" );
+        }
         return false;
     }
-    if( !u.activity || !*u.activity || calendar::turn < next_activity_fixed_window_check_ ) {
+    if( ( !u.activity || !*u.activity ) && !u.in_sleep_state() ) {
+        if( log_activity_skip_state ) {
+            add_msg( "No Activity" );
+        }
+        return false;
+    }
+    // Wait 1 minute after a refusal only while the refused activity continues. Zone activities
+    // start a new activity for each work target, and the game may skip time for it at once.
+    const auto act_id = u.activity ? u.activity->id() : activity_id::NULL_ID();
+    if( calendar::turn < next_activity_fixed_window_check_ &&
+        act_id == activity_fixed_window_refused_ ) {
+        if( log_activity_skip_state ) {
+            add_msg(
+                string_format( "Before Next Fixed Window Check in %s turns",
+                               ( next_activity_fixed_window_check_ - calendar::turn ) / 1_turns ) );
+        }
         return false;
     }
     const auto duration = activity_fixed_window_duration();
     if( !can_activity_fixed_window_skip( duration ) ) {
         next_activity_fixed_window_check_ = calendar::turn + 1_minutes;
+        activity_fixed_window_refused_ = act_id;
+        u.in_skip_state = false;
         return false;
     }
+    u.in_skip_state = true;
     const auto skipped_turns = execute_activity_fixed_window_skip( duration );
     if( skipped_turns <= 0 ) {
         next_activity_fixed_window_check_ = calendar::turn + 1_minutes;
+        activity_fixed_window_refused_ = act_id;
+        if( log_activity_skip_state ) {
+            add_msg( "No Turns Were Skipped" );
+        }
         return false;
     }
     TracyPlot( "Activity Fixed Window Skipped Turns", int64_t{ skipped_turns } );
@@ -2660,8 +3274,19 @@ auto game::try_activity_fixed_window_skip() -> bool
     if( skipped_turns >= full_window_turns || get_weather().nextweather <= calendar::turn ) {
         run_activity_cadence_boundary();
     }
+    u.in_skip_state = false;
     return true;
 }
+
+namespace
+{
+
+/// Real time of the last wait redraw; redraws closer than ACTIVITY_REDRAW_INTERVAL_MS to it are skipped.
+auto last_wait_redraw = std::chrono::steady_clock::time_point {};
+/// A due map redraw that the throttle dropped; the next unthrottled redraw draws the map.
+auto wait_map_redraw_pending = false;
+
+} // namespace
 
 auto game::handle_wait_activity_redraw( const bool force ) -> void
 {
@@ -2673,7 +3298,7 @@ auto game::handle_wait_activity_redraw( const bool force ) -> void
         wait_redraw = true;
         wait_message = _( "Wait till you wake up…" );
         wait_refresh_rate = 30_minutes;
-        if( calendar::once_every( 1_hours ) ) {
+        if( action_time_scale::once_every_this_tick( 1_hours ) ) {
             add_artifact_dreams();
         }
     } else if( u.has_destination() ) {
@@ -2690,9 +3315,16 @@ auto game::handle_wait_activity_redraw( const bool force ) -> void
     }
     if( wait_redraw ) {
         ZoneScopedN( "wait_redraw" );
-        if( force || first_redraw_since_waiting_started ||
-            calendar::once_every( std::min( 1_minutes, wait_refresh_rate ) ) ) {
-            if( force || first_redraw_since_waiting_started || calendar::once_every( wait_refresh_rate ) ) {
+        const auto now = std::chrono::steady_clock::now();
+        // Per-turn redraws (autodrive) keep every frame; slower cadences redraw at most once per interval.
+        const auto throttled = wait_refresh_rate > 1_turns &&
+                               now - last_wait_redraw < std::chrono::milliseconds(
+                                   get_option<int>( "ACTIVITY_REDRAW_INTERVAL_MS" ) );
+        wait_map_redraw_pending = wait_map_redraw_pending || force ||
+                                  action_time_scale::once_every_this_tick( wait_refresh_rate );
+        if( first_redraw_since_waiting_started || ( !throttled && ( wait_map_redraw_pending ||
+                action_time_scale::once_every_this_tick( std::min( 1_minutes, wait_refresh_rate ) ) ) ) ) {
+            if( wait_map_redraw_pending || first_redraw_since_waiting_started ) {
                 ui_manager::redraw();
             }
 
@@ -2702,6 +3334,8 @@ auto game::handle_wait_activity_redraw( const bool force ) -> void
             ui_manager::redraw();
             refresh_display();
             first_redraw_since_waiting_started = false;
+            wait_map_redraw_pending = false;
+            last_wait_redraw = now;
         }
     } else {
         wait_popup.reset();
@@ -2714,7 +3348,7 @@ void game::autopilot_vehicles()
     for( wrapped_vehicle &veh : m.get_vehicles() ) {
         vehicle *&v = veh.v;
         if( v->is_following ) {
-            v->drive_to_local_target( m.bub_to_abs( u.bub_pos() ), true );
+            v->drive_to_local_target( u.abs_pos(), true );
         } else if( v->is_patrolling ) {
             v->autopilot_patrol();
         }
@@ -2835,6 +3469,8 @@ unsigned int game::get_seed() const
     return seed;
 }
 
+auto game::get_map_rerolls() const -> int { return map_rerolls_; }
+
 void game::set_npcs_dirty()
 {
     npcs_dirty = true;
@@ -2843,13 +3479,6 @@ void game::set_npcs_dirty()
 void game::set_critter_died()
 {
     critter_died = true;
-}
-
-static int maptile_field_intensity( maptile &mt, field_type_id fld )
-{
-    auto field_ptr = mt.find_field( fld );
-
-    return field_ptr == nullptr ? 0 : field_ptr->get_field_intensity();
 }
 
 int get_heat_radiation( const tripoint_bub_ms &location, bool direct )
@@ -2863,32 +3492,51 @@ int get_heat_radiation( const tripoint_bub_ms &location, bool direct )
     map &here = get_map();
     // Convert it to an int id once, instead of 139 times per turn
     const field_type_id fd_fire_int = fd_fire.id();
-    for( const tripoint_bub_ms &dest : here.points_in_radius( location, 6 ) ) {
-        int heat_intensity = 0;
-
-        maptile mt = here.maptile_at( tripoint_bub_ms( dest ) );
-
-        int ffire = maptile_field_intensity( mt, fd_fire_int );
-        if( ffire > 0 ) {
-            heat_intensity = ffire;
-        } else  {
-            heat_intensity = mt.get_ter()->heat_radiation;
-        }
-        if( heat_intensity == 0 ) {
-            // No heat source here
-            continue;
-        }
-        if( player_character.bub_pos() == location ) {
-            if( !here.pl_line_of_sight( dest, -1 ) ) {
+    const auto range = here.points_in_radius( location, 6 );
+    if( range.size() == 0 ) {
+        return 0;
+    }
+    const auto min_x = range.min().x();
+    const auto min_y = range.min().y();
+    const auto max_x = range.max().x();
+    const auto max_y = range.max().y();
+    const auto z = range.min().z();
+    // Look up each submap once and its fields only when it has any.
+    for( auto smx = divide_round_to_minus_infinity( min_x, SEEX );
+         smx <= divide_round_to_minus_infinity( max_x, SEEX ); ++smx ) {
+        for( auto smy = divide_round_to_minus_infinity( min_y, SEEY );
+             smy <= divide_round_to_minus_infinity( max_y, SEEY ); ++smy ) {
+            const submap *sm = here.get_submap_at( tripoint_bub_ms( smx * SEEX, smy * SEEY, z ) );
+            if( sm == nullptr ) {
                 continue;
             }
-        } else if( !here.sees( location, dest, -1 ) ) {
-            continue;
+            for( auto x = std::max( min_x, smx * SEEX ); x <= std::min( max_x, smx * SEEX + SEEX - 1 ); ++x ) {
+                for( auto y = std::max( min_y, smy * SEEY ); y <= std::min( max_y, smy * SEEY + SEEY - 1 );
+                     ++y ) {
+                    const auto local = point_sm_ms( x - smx * SEEX, y - smy * SEEY );
+                    const field_entry *fire = sm->field_count == 0 ? nullptr :
+                                              sm->get_field( local ).find_field( fd_fire_int );
+                    const auto ffire = fire == nullptr ? 0 : fire->get_field_intensity();
+                    const auto heat_intensity = std::max( ffire, sm->get_ter( local )->heat_radiation );
+                    if( heat_intensity == 0 ) {
+                        // No heat source here
+                        continue;
+                    }
+                    const auto dest = tripoint_bub_ms( x, y, z );
+                    if( player_character.bub_pos() == location ) {
+                        if( !here.pl_line_of_sight( dest, -1 ) ) {
+                            continue;
+                        }
+                    } else if( !here.sees( location, dest, -1 ) ) {
+                        continue;
+                    }
+                    // Ensure fire_dist >= 1 to avoid divide-by-zero errors.
+                    const int fire_dist = std::max( 1, square_dist( dest, location ) );
+                    temp_mod += 6 * heat_intensity * heat_intensity / fire_dist;
+                    best_fire = std::max( best_fire, heat_intensity );
+                }
+            }
         }
-        // Ensure fire_dist >= 1 to avoid divide-by-zero errors.
-        const int fire_dist = std::max( 1, square_dist( dest, location ) );
-        temp_mod += 6 * heat_intensity * heat_intensity / fire_dist;
-        best_fire = std::max( best_fire, heat_intensity );
     }
     if( direct ) {
         return best_fire;
@@ -2925,7 +3573,7 @@ npc *game::find_npc( character_id id )
 {
     // Search all dimensions — the NPC might not be in the active dimension.
     npc *result = nullptr;
-    for_each_overmapbuffer( [&]( const std::string &, overmapbuffer & omb ) {
+    for_each_overmapbuffer( [&]( const dimension_id &, overmapbuffer & omb ) {
         if( !result ) {
             result = omb.find_npc( id ).get();
         }
@@ -2945,11 +3593,11 @@ void game::remove_npc_follower( const character_id &id )
     u.follower_ids.erase( id );
 }
 
-static void update_faction_api( npc *guy )
+static void update_faction_api( npc *npc_ )
 {
-    if( guy->get_faction_ver() < 2 ) {
-        guy->set_fac( your_followers );
-        guy->set_faction_ver( 2 );
+    if( npc_->get_faction_ver() < 2 ) {
+        npc_->set_fac( your_followers );
+        npc_->set_faction_ver( 2 );
     }
 }
 
@@ -2990,23 +3638,31 @@ void game::validate_mounted_npcs()
 void game::validate_npc_followers()
 {
     // Make sure visible followers are in the list.
-    const std::vector<npc *> visible_followers = get_npcs_if( [&]( const npc & guy ) {
-        return guy.is_player_ally();
+    const std::vector<npc *> visible_followers = get_npcs_if( [&]( const npc & npc_ ) {
+        return npc_.is_player_ally();
     } );
-    for( npc *guy : visible_followers ) {
-        update_faction_api( guy );
-        add_npc_follower( guy->getID() );
+    for( npc *npc_ : visible_followers ) {
+        update_faction_api( npc_ );
+        add_npc_follower( npc_->getID() );
     }
     // Make sure overmapbuffered NPC followers are in the list.
-    for( const auto &temp_guy : get_overmapbuffer( current_dimension_id_ ).get_npcs_near_player(
+    for( const auto &npc_ptr : get_overmapbuffer( current_dimension_id_ ).get_npcs_near_player(
              300 ) ) {
-        npc *guy = temp_guy.get();
-        if( guy->is_player_ally() ) {
-            update_faction_api( guy );
-            add_npc_follower( guy->getID() );
+        npc *npc_ = npc_ptr.get();
+        if( npc_->is_player_ally() ) {
+            update_faction_api( npc_ );
+            add_npc_follower( npc_->getID() );
         }
     }
-    // Make sure that serialized player followers sync up with game list
+    // Make sure that serialized player followers sync up with game list.
+    // Drop saved followers that are no longer allies.
+    const auto former_followers = u.follower_ids | std::views::filter( [&]( const auto & id ) {
+        const auto follower = get_overmapbuffer( current_dimension_id_ ).find_npc( id );
+        return follower && !follower->is_player_ally();
+    } ) | std::ranges::to<std::vector>();
+    for( const auto &id : former_followers ) {
+        remove_npc_follower( id );
+    }
     for( const auto &temp_id : u.follower_ids ) {
         add_npc_follower( temp_id );
     }
@@ -3045,11 +3701,16 @@ void game::handle_key_blocking_activity()
 // Returns true if input requires breaking out into a game action.
 bool game::handle_mouseview( input_context &ctxt, std::string &action )
 {
+    ZoneScopedN( "handle_mouseview" );
     std::optional<tripoint_bub_ms> liveview_pos;
 
     do {
-        action = ctxt.handle_input();
+        {
+            ZoneScopedN( "handle_mouseview_handle_input" );
+            action = ctxt.handle_input();
+        }
         if( action == "MOUSE_MOVE" ) {
+            ZoneScopedN( "handle_mouseview_mouse_move" );
             const std::optional<tripoint_bub_ms> mouse_pos = ctxt.get_coordinates( w_terrain );
             if( mouse_pos && ( !liveview_pos || *mouse_pos != *liveview_pos ) ) {
                 liveview_pos = mouse_pos;
@@ -3058,12 +3719,16 @@ bool game::handle_mouseview( input_context &ctxt, std::string &action )
                 liveview_pos.reset();
                 liveview.hide();
             }
-            ui_manager::redraw();
+            {
+                ZoneScopedN( "handle_mouseview_redraw" );
+                ui_manager::redraw();
+            }
         }
     } while( action == "MOUSE_MOVE" ); // Freeze animation when moving the mouse
 
     if( action != "TIMEOUT" ) {
         // Keyboard event, break out of animation loop
+        ZoneScopedN( "handle_mouseview_hide_liveview" );
         liveview.hide();
         return false;
     }
@@ -3087,13 +3752,24 @@ std::pair<tripoint_rel_ms, tripoint_rel_ms> game::mouse_edge_scrolling( input_co
     ( void ) speed;
     ( void ) iso;
 #if (defined TILES || defined _WIN32 || defined WINDOWS)
+    const auto event = ctxt.get_raw_input();
     auto now = std::chrono::steady_clock::now();
-    if( now < last_mouse_edge_scroll + std::chrono::milliseconds( rate ) ) {
+    const auto throttled = now < last_mouse_edge_scroll + std::chrono::milliseconds( rate );
+    // Only the mouse scrolls: a mouse event, or a timeout while the last mouse event still
+    // scrolls. Other events restart the throttle but record no value, so a session without mouse
+    // input plays in curses.
+    if( event.type != input_event_t::mouse &&
+        !( event.type == input_event_t::timeout && last != tripoint_rel_ms::zero() ) ) {
+        if( !throttled ) {
+            last_mouse_edge_scroll = now;
+        }
+        return ret;
+    }
+    if( replay::value( throttled ) ) {
         return ret;
     } else {
         last_mouse_edge_scroll = now;
     }
-    const input_event event = ctxt.get_raw_input();
     if( event.type == input_event_t::mouse ) {
         const point threshold( projected_window_width() / 100, projected_window_height() / 100 );
         if( event.mouse_pos.x <= threshold.x ) {
@@ -3183,12 +3859,14 @@ input_context get_default_mode_input_context()
     ctxt.register_action( "reset_move" );
     ctxt.register_action( "toggle_run" );
     ctxt.register_action( "toggle_crouch" );
+    ctxt.register_action( "toggle_prone" );
     ctxt.register_action( "open_movement" );
     ctxt.register_action( "open" );
     ctxt.register_action( "close" );
     ctxt.register_action( "smash" );
     ctxt.register_action( "loot" );
     ctxt.register_action( "examine" );
+    ctxt.register_action( "jump" );
     ctxt.register_action( "advinv" );
     ctxt.register_action( "pickup" );
     ctxt.register_action( "pickup_all" );
@@ -3229,6 +3907,7 @@ input_context get_default_mode_input_context()
     ctxt.register_action( "drop_adj" );
     ctxt.register_action( "bionics" );
     ctxt.register_action( "mutations" );
+    ctxt.register_action( "perks" );
     ctxt.register_action( "sort_armor" );
     ctxt.register_action( "wait" );
     ctxt.register_action( "craft" );
@@ -3243,6 +3922,7 @@ input_context get_default_mode_input_context()
     ctxt.register_action( "safemode" );
     ctxt.register_action( "autosafe" );
     ctxt.register_action( "autoattack" );
+    ctxt.register_action( "toggle_manual_combat_mode" );
     ctxt.register_action( "ignore_enemy" );
     ctxt.register_action( "whitelist_enemy" );
     ctxt.register_action( "save" );
@@ -3681,20 +4361,13 @@ bool game::load( const save_t &name )
     u.recalc_hp();
     u.set_save_id( name.decoded_name() );
     u.name = name.decoded_name();
-    // Set the correct bubble radius BEFORE unserialize() so the submap_loader
-    // request uses the right radius and update_map() does not null active grid slots.
+    // Set the correct bubble size BEFORE unserialize() so the submap_loader
+    // request uses the right bounds and update_map() does not clear active cached slots.
     init_bubble_config();
     reality_bubble_radius_ = g_half_mapsize;
     // If a stale request exists from a previous load in the same session, release
-    // it so load_map_at() recreates it with the correct (possibly changed) radius.
-    if( reality_bubble_handle_ != 0 ) {
-        submap_loader.release_load( reality_bubble_handle_ );
-        reality_bubble_handle_ = 0;
-    }
-    if( lazy_border_handle_ != 0 ) {
-        submap_loader.release_load( lazy_border_handle_ );
-        lazy_border_handle_ = 0;
-    }
+    // it so load_map_at() recreates it with the correct bounds.
+    release_active_load_regions();
     fire_loader.clear( submap_loader );
     auto unserialized = false;
     const auto load_save = [&]( std::istream & fin ) { unserialized = unserialize( fin ); };
@@ -3715,11 +4388,11 @@ bool game::load( const save_t &name )
     // we must do it explicitly.  The world_type is recovered by matching save_prefix.
     if( !loaded_dimensions_.count( current_dimension_id_ ) ) {
         auto effective_wt = world_types::get_default();
-        if( !current_dimension_id_.empty() ) {
+        if( !current_dimension_id_.is_empty() ) {
             std::ranges::for_each( world_types::get_all(),
             [&]( const world_type & wt ) {
                 if( !wt.save_prefix.empty() &&
-                    current_dimension_id_.starts_with( wt.save_prefix ) ) {
+                    current_dimension_id_.str().starts_with( wt.save_prefix ) ) {
                     effective_wt = wt.id;
                 }
             } );
@@ -3727,15 +4400,15 @@ bool game::load( const save_t &name )
         const struct world_type *target_type = effective_wt.is_valid() ? &effective_wt.obj() :
                                                nullptr;
         loaded_dimensions_[current_dimension_id_] = dimension_info{
-            .dimension_id = current_dimension_id_,
+            .id = current_dimension_id_,
             .world_type   = effective_wt,
-            .display_name = target_type ? target_type->name.translated() : current_dimension_id_,
+            .display_name = target_type ? target_type->name.translated() : current_dimension_id_.str(),
             // Restore bounds so that travel_to_dimension()'s old_is_bounded check
             // returns the correct result when the player subsequently leaves a
             // bounded pocket dimension after reload.  Without this, the loaded_
             // dimensions_ entry has nullopt bounds even though the dimension IS
             // bounded.
-            .pocket_info = get_map().get_pocket_info()
+            .pocket_info = get_map().get_mapbuffer().get_pocket_info()
         };
     }
 
@@ -3768,6 +4441,7 @@ bool game::load( const save_t &name )
     }
 
     safe_mode = get_option<bool>( "SAFEMODE" ) ? SAFE_MODE_ON : SAFE_MODE_OFF;
+    manual_combat_mode = false;
     mostseen = 0; // ...and mostseen is 0, we haven't seen any monsters yet.
 
     init_autosave();
@@ -3783,11 +4457,6 @@ bool game::load( const save_t &name )
     validate_npc_followers();
     validate_mounted_npcs();
     validate_linked_vehicles();
-    // Re-read the bubble-size option for the submap-loader request.
-    // Do NOT call m.resize() here — the grid is already filled by unserialize().
-    // setup() already called init_bubble_config() + m.resize().
-    init_bubble_config();
-    reality_bubble_radius_ = g_half_mapsize;
     // Old saves can have duplicate authority for in-bubble monsters: one copy in
     // active_monsters and another in overmap monster_map.  Purge the stale overmap
     // buckets before update_map() gets a chance to spawn newly-entered submaps.
@@ -3828,8 +4497,6 @@ bool game::load( const save_t &name )
     u.activity->init_all_moves( u );
 
     cata::load_world_lua_state( get_active_world(), "lua_state.json" );
-
-    cata::run_on_game_load_hooks( *DynamicDataLoader::get_instance().lua );
 
     // Build caches once so any immediate post-load draws don't use uninitialized lighting/visibility,
     // then re-invalidate so the first real in-game draw rebuilds everything again.
@@ -3891,11 +4558,6 @@ bool game::save_dimension_data()
     return get_active_world()->write_to_file( filename, [&]( std::ostream & fout ) {
         serialize_dimension_data( fout );
     }, _( "dimension data" ) );
-}
-
-bool game::save_artifacts()
-{
-    return ::save_artifacts( get_active_world(), SAVE_ARTIFACTS );
 }
 
 bool game::save_maps()
@@ -3986,11 +4648,10 @@ bool game::save( bool quitting )
 
     world->start_save_tx();
 
-    cata::run_on_game_save_hooks( *DynamicDataLoader::get_instance().lua );
     try {
+        cata::run_on_game_save_hooks( *DynamicDataLoader::get_instance().lua );
         reset_save_ids( time( nullptr ), quitting );
         if( !save_factions_missions_npcs() ||
-            !save_artifacts() ||
             !save_maps() ||
             !save_player_data() ||
             !get_auto_pickup().save_character() ||
@@ -3999,6 +4660,7 @@ bool game::save( bool quitting )
             !cata::save_world_lua_state( get_active_world(), "lua_state.json" ) ||
             !save_uistate_data()
           ) {
+            world->rollback_save_tx();
             return false;
         } else {
             world_generator->last_world_name = world_generator->active_world->info->world_name;
@@ -4011,8 +4673,12 @@ bool game::save( bool quitting )
             return true;
         }
     } catch( std::ios::failure &err ) {
+        world->rollback_save_tx();
         popup( _( "Failed to save game data" ) );
         return false;
+    } catch( ... ) {
+        world->rollback_save_tx();
+        throw;
     }
 }
 
@@ -4059,8 +4725,8 @@ void game::disp_NPC_epilogues()
 {
     // TODO: This search needs to be expanded to all NPCs
     for( auto elem : follower_ids ) {
-        shared_ptr_fast<npc> guy = get_overmapbuffer( current_dimension_id_ ).find_npc( elem );
-        if( !guy ) {
+        shared_ptr_fast<npc> npc_ = get_overmapbuffer( current_dimension_id_ ).find_npc( elem );
+        if( !npc_ ) {
             continue;
         }
         const auto new_win = []() {
@@ -4068,7 +4734,7 @@ void game::disp_NPC_epilogues()
                                        point( std::max( 0, ( TERMX - FULL_SCREEN_WIDTH ) / 2 ),
                                               std::max( 0, ( TERMY - FULL_SCREEN_HEIGHT ) / 2 ) ) );
         };
-        scrollable_text( new_win, guy->disp_name(), guy->get_epilogue() );
+        scrollable_text( new_win, npc_->disp_name(), npc_->get_epilogue() );
     }
 }
 
@@ -4374,6 +5040,7 @@ void game::draw( ui_adaptor &ui )
         return;
     }
     ZoneScopedN( "game_draw" );
+    const auto player_visibility_was_dirty = !player_visibility_cache_current();
 
     //temporary fix for updating visibility for minimap
     ter_view_p.z() = ( u.bub_pos() + u.view_offset ).z();
@@ -4385,13 +5052,28 @@ void game::draw( ui_adaptor &ui )
         }
         const auto cache_z = is_looking ? u.bub_pos().z() : ter_view_p.z();
         m.build_map_cache( cache_z );
+#if defined( CATA_SDL )
+        if( is_draw_tiles_mode() ) {
+            const auto player_map_cache_current = cache_z == u.bub_pos().z();
+            refresh_player_visibility_cache_if_needed( player_map_cache_current );
+        }
+#else
         if( m.get_cache_ref( cache_z ).visibility_cache_dirty ) {
             m.update_visibility_cache( cache_z );
         }
+#endif
     }
 
     werase( w_terrain );
-    draw_ter();
+    {
+        ZoneScopedN( "game_draw_terrain" );
+        draw_ter();
+    }
+    if( ( mon_info_cache_dirty || player_visibility_was_dirty ) &&
+        player_visibility_cache_current() ) {
+        ZoneScopedN( "game_draw_mon_info_update" );
+        mon_info_update();
+    }
     {
         ZoneScopedN( "game_draw_callbacks" );
         for( auto it = draw_callbacks.begin(); it != draw_callbacks.end(); ) {
@@ -4445,8 +5127,10 @@ void game::draw_panels( bool force_draw )
             h += spacer;
             if( panel.toggle && panel.render() && h > 0 ) {
                 if( panel.always_draw || draw_this_turn ) {
-                    panel.draw( u, catacurses::newwin( h, panel.get_width(),
-                                                       point( sidebar_right ? TERMX - panel.get_width() : 0, y ) ) );
+                    const auto w = catacurses::newwin( h, panel.get_width(),
+                                                       point( sidebar_right ? TERMX - panel.get_width() : 0, y ) );
+                    cache_window_pixels( w );
+                    panel.draw( u, w );
                 }
                 if( show_panel_adm ) {
                     const std::string panel_name = _( panel.get_name() );
@@ -4492,7 +5176,7 @@ static void draw_critter_internal( const catacurses::window &w, const Creature &
     if( !is_valid_in_w_terrain( point( mx, my ) ) ) {
         return;
     }
-    if( critter.bub_pos().z() != center.z() && m.has_zlevels() ) {
+    if( critter.bub_pos().z() != center.z() ) {
         static constexpr tripoint up_tripoint( tripoint_above );
         if( critter.bub_pos().z() == center.z() - 1 &&
             ( debug_mode || u.sees( critter ) ) &&
@@ -4510,7 +5194,8 @@ static void draw_critter_internal( const catacurses::window &w, const Creature &
         return;
     }
 
-    if( u.sees_with_infrared( critter ) || u.sees_with_specials( critter ) ) {
+    if( u.sees_with_infrared( critter ) ||
+        u.sees_with_specials( critter ) != enchantment_vision_id::NULL_ID() ) {
         mvwputch( w, point( mx, my ), c_red, '?' );
     }
 }
@@ -4539,6 +5224,40 @@ void game::draw_ter( const bool draw_sounds )
               draw_sounds );
 }
 
+auto game::visibility_cache_z() -> int
+{
+    return is_looking ? u.bub_pos().z() : ter_view_p.z();
+}
+
+auto game::refresh_player_visibility_cache_if_needed( const bool player_map_cache_current,
+        const bool skip_lightmap ) -> void
+{
+#if defined( CATA_SDL )
+    ZoneScopedN( "refresh_player_visibility_cache_if_needed" );
+
+    const auto zlev = u.bub_pos().z();
+    const auto needs_visibility_refresh = [&]() {
+        if( !m.get_visibility_variables_cache().variables_set ) {
+            return true;
+        }
+        return m.visibility_caches_dirty();
+    };
+
+    if( !needs_visibility_refresh() ) {
+        return;
+    }
+
+    if( !player_map_cache_current ) {
+        m.build_map_cache( zlev, skip_lightmap );
+    }
+    if( needs_visibility_refresh() ) {
+        m.update_visibility_cache( zlev );
+    }
+#else
+    ( void )player_map_cache_current;
+#endif
+}
+
 void game::draw_ter( const tripoint_bub_ms &center, const bool looking, const bool draw_sounds )
 {
     ZoneScopedN( "draw_ter" );
@@ -4565,7 +5284,7 @@ void game::draw_ter( const tripoint_bub_ms &center, const bool looking, const bo
                       POSY - u.bub_pos().y() ), c_white, 'X' );
     }
 
-    if( u.controlling_vehicle && !looking ) {
+    if( ( u.controlling_vehicle || remoteveh() ) && !looking ) {
         draw_veh_dir_indicator( false );
         draw_veh_dir_indicator( true );
     }
@@ -4573,10 +5292,16 @@ void game::draw_ter( const tripoint_bub_ms &center, const bool looking, const bo
     wmove( w_terrain, -center.xy().raw() + g->u.bub_pos().xy().raw() + point( POSX, POSY ) );
 }
 
-std::optional<tripoint_rel_ms> game::get_veh_dir_indicator_location( bool next ) const
+std::optional<tripoint_rel_ms> game::get_veh_dir_indicator_location( bool next )
 {
     if( !get_option<bool>( "VEHICLE_DIR_INDICATOR" ) ) {
         return std::nullopt;
+    }
+    if( vehicle *veh = remoteveh() ) {
+        rl_vec2d face = next ? veh->dir_vec() : veh->face_vec();
+        float r = 10.0;
+        return tripoint_rel_ms( static_cast<int>( r * face.x ), static_cast<int>( r * face.y ),
+                                veh->bub_ms_location().z() );
     }
     const optional_vpart_position vp = m.veh_at( u.bub_pos() );
     if( !vp ) {
@@ -4703,19 +5428,21 @@ void game::draw_minimap()
         }
     }
 
-    const int sight_points = g->u.overmap_sight_range( g->light_level( g->u.bub_pos().z() ) );
+    const int sight_points = g->u.overmap_sight_range(
+                                 g->light_level( g->u.abs_pos().z() ) );
     for( int i = -3; i <= 3; i++ ) {
         for( int j = -3; j <= 3; j++ ) {
             if( i > -3 && i < 3 && j > -3 && j < 3 ) {
                 continue; // only do hordes on the border, skip inner map
             }
-            const tripoint_abs_omt omp( curs2 + point( i, j ), get_levz() );
-            if( get_overmapbuffer( current_dimension_id_ ).get_horde_size( omp ) >= HORDE_VISIBILITY_SIZE ) {
+            const tripoint_abs_omt omp( curs2 + point( i, j ), g->u.abs_pos().z() );
+            if( get_overmapbuffer( current_dimension_id_ ).
+                get_horde_size( omp ) >= HORDE_VISIBILITY_SIZE ) {
                 if( get_overmapbuffer( current_dimension_id_ ).seen( omp )
                     && g->u.overmap_los( omp, sight_points ) ) {
                     mvwputch( w_minimap, point( i + 3, j + 3 ), c_green,
-                              get_overmapbuffer( current_dimension_id_ ).get_horde_size( omp ) > HORDE_VISIBILITY_SIZE * 2 ? 'Z' :
-                              'z' );
+                              get_overmapbuffer( current_dimension_id_ ).
+                              get_horde_size( omp ) > HORDE_VISIBILITY_SIZE * 2 ? 'Z' : 'z' );
                 }
             }
         }
@@ -5041,9 +5768,25 @@ void game::mon_info( const catacurses::window &w, int hor_padding )
     }
 }
 
-void game::mon_info_update( )
+auto game::player_visibility_cache_current() const -> bool
+{
+#if defined( CATA_SDL )
+    return m.get_visibility_variables_cache().variables_set && !m.visibility_caches_dirty();
+#else
+    return true;
+#endif
+}
+
+auto game::mon_info_update() -> void
 {
     ZoneScoped;
+
+    if( !player_visibility_cache_current() ) {
+        mon_info_cache_dirty = true;
+        return;
+    }
+
+    mon_info_cache_dirty = false;
 
     int newseen = 0;
     const auto iProxyDist = ( safe_mode_proximity <= 0 ) ? g_max_view_distance : safe_mode_proximity;
@@ -5173,32 +5916,36 @@ void game::mon_info_update( )
             }
         }
 
-        //Safemode monster check
-        const auto safemode_state = get_safemode().check_monster( critter.name(), player_attitude,
-                                    mon_dist );
+        // Safemode monster check
+        // Dont do different z-level -> They are not threats, yet can be seen
+        // Via special vision effects such as `ANTENNAE` or `DRONE_CAM`
+        if( critter.bub_pos().z() == u.bub_pos().z() ) {
+            const auto safemode_state = get_safemode().check_monster( critter.name(), player_attitude,
+                                        mon_dist );
 
-        if( ( !safemode_empty && safemode_state == RULE_BLACKLISTED ) || ( safemode_empty &&
-                ( MATT_ATTACK == matt || MATT_FOLLOW == matt ) ) ) {
-            if( index < 8 && critter.sees( g->u ) ) {
-                dangerous[index] = true;
-            }
-
-            if( !safemode_empty || mon_dist <= iProxyDist ) {
-                auto passmon = false;
-                if( critter.ignoring > 0 ) {
-                    if( safe_mode != SAFE_MODE_ON ) {
-                        critter.ignoring = 0;
-                    } else if( ( sm_ignored_time == 0_seconds || ( critter.lastseen_turn &&
-                                 *critter.lastseen_turn > calendar::turn - sm_ignored_time ) ) &&
-                               ( mon_dist > critter.ignoring / 2 || mon_dist < 6 ) ) {
-                        passmon = true;
-                    }
-                    critter.lastseen_turn = calendar::turn;
+            if( ( !safemode_empty && safemode_state == RULE_BLACKLISTED ) || ( safemode_empty &&
+                    ( MATT_ATTACK == matt || MATT_FOLLOW == matt ) ) ) {
+                if( index < 8 && critter.sees( g->u ) ) {
+                    dangerous[index] = true;
                 }
 
-                if( !passmon ) {
-                    newseen++;
-                    new_seen_mon.push_back( mon_ptr );
+                if( !safemode_empty || mon_dist <= iProxyDist ) {
+                    auto passmon = false;
+                    if( critter.ignoring > 0 ) {
+                        if( safe_mode != SAFE_MODE_ON ) {
+                            critter.ignoring = 0;
+                        } else if( ( sm_ignored_time == 0_seconds || ( critter.lastseen_turn &&
+                                     *critter.lastseen_turn > calendar::turn - sm_ignored_time ) ) &&
+                                   ( mon_dist > critter.ignoring / 2 || mon_dist < 6 ) ) {
+                            passmon = true;
+                        }
+                        critter.lastseen_turn = calendar::turn;
+                    }
+
+                    if( !passmon ) {
+                        newseen++;
+                        new_seen_mon.push_back( mon_ptr );
+                    }
                 }
             }
         }
@@ -5219,16 +5966,16 @@ void game::mon_info_update( )
         if( !npc_ptr || npc_ptr->is_dead() ) {
             return;
         }
-        npc &guy = *npc_ptr;
-        const auto npc_dist = rl_dist( u.bub_pos(), guy.bub_pos() );
-        if( u.bub_pos() == guy.bub_pos() || npc_dist > g_mapsize_x || !u.sees( guy ) ) {
+        npc &npc_ = *npc_ptr;
+        const auto npc_dist = rl_dist( u.bub_pos(), npc_.bub_pos() );
+        if( u.bub_pos() == npc_.bub_pos() || npc_dist > g_mapsize_x || !u.sees( npc_ ) ) {
             return;
         }
-        const auto [index, compass_index] = visible_info( guy.bub_pos() );
+        const auto [index, compass_index] = visible_info( npc_.bub_pos() );
         mon_visible.visible_count_by_dir[compass_index]++;
 
         // Accumulate hostile counts for danger music and combat bubble.
-        if( u.attitude_to( guy ) == Attitude::A_HOSTILE ) {
+        if( u.attitude_to( npc_ ) == Attitude::A_HOSTILE ) {
             mon_visible.nearby_hostile_count++;
             if( npc_dist <= combat_bubble_range ) {
                 mon_visible.combat_hostile_count++;
@@ -5237,22 +5984,22 @@ void game::mon_info_update( )
 
         //Safe mode NPC check
         const auto safemode_state = get_safemode().check_monster( get_safemode().npc_type_name(),
-                                    guy.attitude_to( u ), npc_dist );
+                                    npc_.attitude_to( u ), npc_dist );
 
         if( ( !safemode_empty && safemode_state == RULE_BLACKLISTED ) || ( safemode_empty &&
-                guy.get_attitude() == NPCATT_KILL ) ) {
+                npc_.get_attitude() == NPCATT_KILL ) ) {
             if( !safemode_empty || npc_dist <= iProxyDist ) {
                 newseen++;
             }
         }
-        unique_types[index].push_back( &guy );
+        unique_types[index].push_back( &npc_ );
     };
 
     for( const shared_ptr_fast<monster> &critter : critter_tracker->get_monsters_list() ) {
         process_monster( critter );
     }
-    for( const shared_ptr_fast<npc> &guy : active_npc ) {
-        process_npc( guy );
+    for( const shared_ptr_fast<npc> &npc_ : active_npc ) {
+        process_npc( npc_ );
     }
 
     if( newseen > mostseen ) {
@@ -5305,7 +6052,7 @@ void game::cleanup_dead()
 {
     // Dead monsters need to stay in the tracker until everything else that needs to die does so
     // This is because dying monsters can still interact with other dying monsters (@ref Creature::killer)
-    bool monster_is_dead = critter_tracker->kill_marked_for_death();
+    critter_tracker->kill_marked_for_death();
 
     bool npc_is_dead = false;
     // can't use all_npcs as that does not include dead ones
@@ -5316,19 +6063,20 @@ void game::cleanup_dead()
         }
     }
 
-    if( monster_is_dead ) {
-        // From here on, pointers to creatures get invalidated as dead creatures get removed.
-        critter_tracker->remove_dead();
-    }
+    // From here on, pointers to dead and removed creatures get invalidated.  Run it every turn
+    // so creatures removed without dying (despawned, deleted dimensions) are freed too.
+    critter_tracker->remove_dead();
 
     if( npc_is_dead ) {
         for( auto it = active_npc.begin(); it != active_npc.end(); ) {
             if( ( *it )->is_dead() ) {
+                explosion_handler::get_explosion_queue().invalidate_source( it->get() );
                 if( !( *it )->is_manually_erased() ) {
                     // Normal death path — npc::erase() was not called, so do cleanup here.
                     remove_npc_follower( ( *it )->getID() );
                     get_overmapbuffer( ( *it )->get_dimension() ).remove_npc( ( *it )->getID() );
                 }
+                ( *it )->get_mapbuffer().remove_active_npc( **it );
                 it = active_npc.erase( it );
             } else {
                 it++;
@@ -5357,7 +6105,7 @@ void game::cleanup_dead()
 int game::tier_assign_all()
 {
     if( !monster_lod_enabled ) {
-        const std::string &player_dim_lod = m.get_bound_dimension();
+        const auto &player_dim_lod = m.get_bound_dimension();
         int count = 0;
         int cross_dim = 0;
         for( monster &mon : all_monsters() ) {
@@ -5387,7 +6135,7 @@ int game::tier_assign_all()
     const int tier12_dist  = std::max( lod_tier_coarse_dist, tier01_dist + 1 );
     const int demote_cd    = lod_demotion_cooldown;
 
-    const std::string &player_dim = m.get_bound_dimension();
+    const auto &player_dim = m.get_bound_dimension();
 
     for( monster &mon : all_monsters() ) {
         int8_t new_tier;
@@ -5438,7 +6186,7 @@ void game::world_tick()
     TracyPlot( "Active Dimensions", static_cast<int64_t>( loaded_dimensions_.size() ) );
 
     const auto fire_spread = reality_bubble_fire_spread;
-    const auto do_emits = calendar::once_every( 10_seconds );
+    const auto do_emits = action_time_scale::once_every_this_tick( furniture_emit_interval );
 
     if( !fire_spread ) {
         fire_loader.clear( submap_loader );
@@ -5452,84 +6200,45 @@ void game::world_tick()
     auto total_emitter_active_submaps = int64_t{ 0 };
     auto total_fire_request_submaps = int64_t{ 0 };
     auto total_field_count = int64_t{ 0 };
-    MAPBUFFER_REGISTRY.for_each( [&]( const std::string & dim, mapbuffer & mb ) {
+    MAPBUFFER_REGISTRY.for_each( [&]( const dimension_id & dim, mapbuffer & mb ) {
         ZoneScopedN( "world_tick_dimension" );
-        ZoneText( dim.c_str(), dim.size() );
+        ZoneText( dim.c_str(), dim.str().size() );
 
-        // When pocket simulation is disabled, skip all non-primary dimensions.
-        // The primary dimension always uses dim == "" (empty string).
         // none/minimal/moderate distinctions are deferred to a future PR —
         // for now any setting other than "off" runs the full simulation path.
-        if( pocket_simulation_level == pocket_sim_level::off && !dim.empty() ) {
+        if( !simulates_dimension( dim ) ) {
             return;
         }
 
         {
-            ZoneScopedN( "world_tick_submap_scan" );
-            mb.for_each_submap( [&]( std::pair<const tripoint_abs_sm, std::unique_ptr<submap>> &entry ) {
-                auto &[pos_sm, sm_ptr] = entry;
-                if( !sm_ptr ) {
-                    return;
-                }
-                ++total_loaded_submaps;
-
-                // Only simulate submaps that are actively requested (reality bubble,
-                // fire spread, player base, script).  Skip lazy-border and streamer
-                // pre-loaded submaps that are merely resident in memory.
-                // Use the precomputed O(1) set rather than is_simulated() which does
-                // an O(log N) mapbuffer lookup + O(R) request scan per submap.
-                if( !submap_loader.is_in_simulated_set( dim, pos_sm ) ) {
-                    return;
-                }
+            ZoneScopedN( "world_tick_simulated_submaps" );
+            total_loaded_submaps += static_cast<int64_t>( mb.loaded_submap_count() );
+            mb.for_each_simulated_submap( [&]( const tripoint_abs_sm & pos_sm, submap & sm ) {
                 ++total_simulated_submaps;
 
-                ZoneScopedN( "wtd_submap_body" );
-
-                if( sm_ptr->field_count == 0 ) {
+                if( sm.field_count == 0 ) {
                     ++total_no_field_submaps;
                 } else {
                     ++total_field_submaps;
                 }
-                total_field_count += sm_ptr->field_count;
+                total_field_count += sm.field_count;
 
                 auto has_fire = false;
-                if( sm_ptr->field_count > 0 ) {
+                if( sm.field_count > 0 ) {
                     ZoneScopedN( "wtd_process_fields" );
-                    has_fire = process_fields_in_submap( dim, *sm_ptr, pos_sm, mb );
+                    has_fire = process_fields_in_submap( dim, sm, pos_sm, mb );
                 }
-                sm_ptr->last_touched = calendar::turn;
+                sm.last_touched = calendar::turn;
 
                 // Furniture field emitters — covers all loaded submaps, not just the bubble.
-                // Primary dimension only: m.emit_field() operates in primary-map coordinates.
-                // emitter_cache holds the positions of EMITTER furniture, lazily rebuilt on first
-                // use after furniture changes and iterated directly on subsequent ticks.
-                if( do_emits && dim.empty() ) {
-                    if( !sm_ptr->emitter_cache.has_value() ) {
+                // field_emitter_tiles() rebuilds its cache only after furniture changes.
+                if( do_emits && dim.is_empty() ) {
+                    if( !sm.field_emitter_cache.has_value() ) {
                         ++total_emitter_dirty_submaps;
-                        ZoneScopedN( "field_emits_rebuild" );
-                        auto &positions = sm_ptr->emitter_cache.emplace();
-                        std::ranges::for_each(
-                            cata::views::cartesian_product( std::views::iota( 0, SEEX ),
-                                                            std::views::iota( 0, SEEY ) ),
-                        [&]( const auto & xy ) {
-                            const point_sm_ms p( std::get<0>( xy ), std::get<1>( xy ) );
-                            if( sm_ptr->get_furn( p ).obj().has_flag( "EMITTER" ) ) {
-                                positions.emplace_back( p );
-                            }
-                        } );
                     }
-                    if( !sm_ptr->emitter_cache->empty() ) {
+                    if( !sm.field_emitter_tiles().empty() ) {
                         ++total_emitter_active_submaps;
-                        ZoneScopedN( "field_emits" );
-                        const tripoint_bub_ms bub_sm_origin = m.abs_to_bub( project_to<coords::ms>( pos_sm ) );
-                        std::ranges::for_each( *sm_ptr->emitter_cache, [&]( const point_sm_ms & lp ) {
-                            const tripoint_bub_ms local_pos = bub_sm_origin + tripoint_rel_ms( lp.x(), lp.y(), 0 );
-                            std::ranges::for_each(
-                                sm_ptr->get_furn( lp ).obj().emissions,
-                            [&]( const emit_id & e ) {
-                                m.emit_field( local_pos, e );
-                            } );
-                        } );
+                        emit_furniture_fields( m, sm, pos_sm );
                     }
                 }
 
@@ -5587,7 +6296,34 @@ void game::world_tick()
     }
 }
 
-auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache *cache ) -> void
+auto game::clear_turn_los_blocker_cache() -> void
+{
+    auto lock = std::unique_lock<std::shared_mutex>( turn_los_blocker_cache_mutex_ );
+    turn_los_blocker_cache_.clear();
+}
+
+auto game::terrain_los_blocks_sight_between( const tripoint_bub_ms &from,
+        const tripoint_bub_ms &to ) -> bool
+{
+    // Keep the query order in the key: the line back from `to` can cross other tiles.
+    const auto key = std::make_pair( from, to );
+    {
+        auto lock = std::shared_lock<std::shared_mutex>( turn_los_blocker_cache_mutex_ );
+        const auto it = turn_los_blocker_cache_.find( key );
+        if( it != turn_los_blocker_cache_.end() ) {
+            return it->second;
+        }
+    }
+
+    const auto blocks_sight = !m.sees( from, to, -1 );
+    {
+        auto lock = std::unique_lock<std::shared_mutex>( turn_los_blocker_cache_mutex_ );
+        const auto insert_result = turn_los_blocker_cache_.emplace( key, blocks_sight );
+        return insert_result.first->second;
+    }
+}
+
+void game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache *cache )
 {
     ZoneScopedN( "game::monmove" );
     const auto activity_skip_ai = mode == monster_activity_ai_mode::activity_skip &&
@@ -5600,15 +6336,16 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
         cleanup_dead();
     }
 
-    // P-8: clear the per-turn sight cache at the top of every monmove() call
-    // so results from the previous turn are not reused.
+    // Clear per-turn terrain LOS blockers so terrain changes from earlier turns
+    // are not reused.
     {
-        ZoneScopedN( "monmove_clear_sight_cache" );
-        turn_sight_cache_.clear();
+        ZoneScopedN( "monmove_clear_los_blocker_cache" );
+        clear_turn_los_blocker_cache();
     }
 
     auto use_activity_cache = cache != nullptr && cache->valid &&
-                              cache->monster_count == static_cast<int>( critter_tracker->size() );
+                              cache->monster_count == static_cast<int>(
+                                  critter_tracker->size() );
     if( cache != nullptr && cache->valid && !use_activity_cache ) {
         cache->valid = false;
     }
@@ -5627,22 +6364,21 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
     // -----------------------------------------------------------------------
     // P-7: Parallel planning pass.
     //
-    // Collect Tier-0 and Tier-1 monsters that are alive and eligible for AI
-    // planning this turn, compute their plans in parallel, then apply and
-    // execute serially.  Tier-2 (Macro) monsters are excluded here; they take
-    // a single Manhattan step in the move execution loop below.
+    // Build thread-safe actor/faction snapshots up front, then compute plans
+    // after lifecycle and budget selection so only monsters that actually have
+    // moves this turn are preplanned.  Tier-2 (Macro) monsters are excluded;
+    // they take a single Manhattan step in the move execution loop below.
     //
     // compute_plan() is const w.r.t. *this (monster) and only reads shared
     // game state (map caches, faction data, creature positions).  The only
     // shared writes are:
     //   - skew_vision_cache (protected by skew_vision_cache_mutex, P-6)
-    //   - turn_sight_cache_ (protected by turn_sight_cache_mutex_, P-8)
-    //   - per-thread RNG (thread-local engine, P-5)
+    //   - turn_los_blocker_cache_ (protected by turn_los_blocker_cache_mutex_)
+    //   - the RNG engine of each plan (rng_scope in compute_monster_plans())
     // This makes the parallel phase data-race-free.
     //
-    // Over-collection is intentional: monsters that die during the serial
-    // setup phase (process_turn, creature_in_field) simply have their
-    // pre-computed plan discarded.
+    // The planning pass is intentionally after process_turn(); checking moves
+    // before process_turn() made the preplan list empty for normal monsters.
     // -----------------------------------------------------------------------
 
     // Configurable via Debug → Performance → "Monster LOD" settings.
@@ -5681,9 +6417,9 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
         npc_refs.reserve( active_npc.size() );
         std::ranges::copy( active_npc, std::back_inserter( npc_refs ) );
         npc_snap_local.reserve( npc_refs.size() );
-        for( const shared_ptr_fast<npc> &guy : npc_refs ) {
-            if( guy && !guy->is_dead() ) {
-                npc_snap_local.push_back( guy.get() );
+        for( const shared_ptr_fast<npc> &npc_ : npc_refs ) {
+            if( npc_ && !npc_->is_dead() ) {
+                npc_snap_local.push_back( npc_.get() );
             }
         }
 
@@ -5731,7 +6467,8 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
             if( activity_ai_paused->contains( critter ) ) {
                 continue;
             }
-            critter->lod_tier = static_cast<int8_t>( std::min<int>( 2, real_lod_tier + 1 ) );
+            critter->lod_tier = static_cast<int8_t>(
+                                    std::min<int>( 2, real_lod_tier + 1 ) );
         }
         TracyPlot( "Activity Skip Monster AI Paused",
                    static_cast<int64_t>( activity_ai_paused->size() ) );
@@ -5744,135 +6481,6 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
     std::unordered_map<monster *, int> plan_index;
 
     std::vector<monster *> plannable;
-    {
-        ZoneScopedN( "monmove_build_plannable" );
-        auto plannable_candidates_local = std::vector<monster *> {};
-        const std::vector<monster *> *plannable_candidates = mon_snap;
-        if( activity_skip_ai ) {
-            if( use_activity_cache ) {
-                plannable_candidates = &cache->plannable_candidates;
-            } else {
-                plannable_candidates_local.reserve( mon_snap->size() );
-                for( monster *critter : *mon_snap ) {
-                    if( !critter->is_dead() &&
-                        !activity_ai_paused->contains( critter ) &&
-                        critter->lod_tier < 2 &&
-                        critter->is_simulated() ) {
-                        plannable_candidates_local.push_back( critter );
-                    }
-                }
-                if( cache != nullptr ) {
-                    cache->plannable_candidates = std::move( plannable_candidates_local );
-                    plannable_candidates = &cache->plannable_candidates;
-                } else {
-                    plannable_candidates = &plannable_candidates_local;
-                }
-            }
-        }
-        plannable.reserve( plannable_candidates->size() );
-        for( monster *critter : *plannable_candidates ) {
-            if( !critter->is_dead() &&
-                !activity_ai_paused->contains( critter ) &&
-                !critter->has_effect( effect_ai_controlled ) &&
-                critter->moves > 0 &&
-                !critter->has_effect( effect_ridden ) &&
-                critter->lod_tier < 2 &&
-                critter->is_simulated() ) {
-                // Tier-2 monsters skip full planning; they use the macro step.
-                plannable.push_back( critter );
-            }
-        }
-    }
-
-    // Pre-warm directed Creature::sees() jobs before the parallel planning phase.
-    // Worker threads compute raw perception results only; the shared
-    // turn_sight_cache_ is filled serially afterward, avoiding cache write-lock
-    // contention in compute_plan().  map::sees() still supplies symmetric LOS reuse
-    // for the ray traces below Creature::sees().
-    auto sight_jobs = std::vector<std::pair<const Creature *, const Creature *>> {};
-    const auto initial_sight_job_capacity =
-        plannable.size() * ( npc_snap->size() + std::min( mon_snap->size(), size_t{ 16 } ) + 1 );
-    sight_jobs.reserve( initial_sight_job_capacity );
-    const auto add_sight_job = [&]( const Creature & seer, const Creature & target ) {
-        sight_jobs.emplace_back( &seer, &target );
-    };
-    {
-        ZoneScopedN( "monmove_build_sight_jobs" );
-        for( auto *mon : plannable ) {
-            const auto mon_max_sight = std::max( mon->type->vision_day, mon->type->vision_night );
-            const auto mon_pos = mon->bub_pos();
-            const auto waiting = mon->has_effect( effect_ai_waiting );
-            const auto docile = mon->friendly != 0 && mon->has_effect( effect_docile );
-            if( !waiting && mon->friendly <= 0 &&
-                rl_dist( mon_pos, u.bub_pos() ) <= mon_max_sight ) {
-                add_sight_job( *mon, u );
-            }
-            for( auto *n : *npc_snap ) {
-                const auto faction_att = mon->faction.obj().attitude( n->get_monster_faction() );
-                if( faction_att == MFA_NEUTRAL || faction_att == MFA_FRIENDLY ) {
-                    continue;
-                }
-                if( rl_dist( mon_pos, n->bub_pos() ) <= mon_max_sight ) {
-                    add_sight_job( *mon, *n );
-                }
-            }
-
-            const auto needs_group_sight =
-                mon->lod_tier <= lod_group_morale_max_tier &&
-                ( ( mon->has_flag( MF_GROUP_MORALE ) && mon->morale < mon->type->morale ) ||
-                  mon->has_flag( MF_SWARMS ) );
-            for( auto *target_mon : *mon_snap ) {
-                if( target_mon == mon ) {
-                    continue;
-                }
-                if( rl_dist( mon_pos, target_mon->bub_pos() ) > mon_max_sight ) {
-                    continue;
-                }
-                if( mon->friendly != 0 && !docile && !waiting && target_mon->friendly == 0 ) {
-                    add_sight_job( *mon, *target_mon );
-                    continue;
-                }
-                if( mon->friendly == 0 ) {
-                    const auto faction_att = mon->faction.obj().attitude( target_mon->faction );
-                    if( faction_att != MFA_NEUTRAL && faction_att != MFA_FRIENDLY ) {
-                        add_sight_job( *mon, *target_mon );
-                        continue;
-                    }
-                    if( needs_group_sight && mon->faction == target_mon->faction ) {
-                        add_sight_job( *mon, *target_mon );
-                    }
-                }
-            }
-        }
-    }
-    TracyPlot( "Monmove Sight Jobs", static_cast<int64_t>( sight_jobs.size() ) );
-    if( !sight_jobs.empty() ) {
-        auto sight_results = std::vector<char>( sight_jobs.size(), 0 );
-        {
-            ZoneScopedN( "monmove_parallel_sight_prewarm" );
-            if( parallel_enabled && parallel_monster_planning && sight_jobs.size() > 1 ) {
-                parallel_for_chunked( 0, static_cast<int>( sight_jobs.size() ),
-                monster_plan_chunk_size, [&]( int i ) {
-                    const auto index = static_cast<size_t>( i );
-                    const auto &[seer, target] = sight_jobs[index];
-                    sight_results[index] = seer->sees( *target ) ? 1 : 0;
-                } );
-            } else {
-                for( const auto index : std::views::iota( size_t{ 0 }, sight_jobs.size() ) ) {
-                    const auto &[seer, target] = sight_jobs[index];
-                    sight_results[index] = seer->sees( *target ) ? 1 : 0;
-                }
-            }
-        }
-        {
-            ZoneScopedN( "monmove_insert_sight_prewarm" );
-            auto lock = std::unique_lock<std::shared_mutex>( turn_sight_cache_mutex_ );
-            turn_sight_cache_.reserve( sight_jobs.size() );
-            for( const auto index : std::views::iota( size_t{ 0 }, sight_jobs.size() ) ) {
-                turn_sight_cache_.emplace( sight_jobs[index], sight_results[index] != 0 );
-            }
-        }
-    }
 
     // Use the actor snapshots for thread-safe compute_plan() access.
     // compute_plan() calls g->all_monsters() / g->all_npcs() to find targets.
@@ -5925,38 +6533,16 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
             hostile_fac_map_for_plan = &hostile_fac_map;
         }
     }
+    // Filled once the plannable set is known, before the parallel planning pass.
+    auto lure_tiles = food_lure::lure_snapshot{};
     const monster::compute_plan_context plan_ctx{ mon_snap, npc_snap, faction_snap_for_plan,
-            hostile_fac_map_for_plan };
+            hostile_fac_map_for_plan, &lure_tiles };
+    // A monster that plans again within the turn keeps its goal instead of searching for food
+    // once more; the snapshot above may also hold items that were eaten in the meantime.
+    const auto no_lure_tiles = food_lure::lure_snapshot{};
+    const monster::compute_plan_context replan_ctx{ nullptr, nullptr, nullptr, nullptr,
+            &no_lure_tiles };
 
-    // parallel_for_chunked with a small chunk size gives the
-    // pool a queue of fine-grained tasks.  Workers that finish a cheap monster
-    // (no ray traces) immediately pull the next chunk rather than sitting idle
-    // while a thread blocked on a costly monster finishes its oversized slice.
-    std::vector<monster_plan_t> precomputed( plannable.size() );
-    {
-        ZoneScopedN( "monmove_compute_plans" );
-        if( parallel_enabled && parallel_monster_planning ) {
-            ZoneScopedN( "monmove_compute_plans_parallel" );
-            parallel_for_chunked( 0, static_cast<int>( plannable.size() ),
-            monster_plan_chunk_size, [&]( int i ) {
-                precomputed[i] = plannable[i]->compute_plan( plan_ctx );
-            } );
-        } else {
-            ZoneScopedN( "monmove_compute_plans_serial" );
-            for( const auto index : std::views::iota( size_t{ 0 }, plannable.size() ) ) {
-                precomputed[index] = plannable[index]->compute_plan( plan_ctx );
-            }
-        }
-    }
-
-    // Insert plannable entries into plan_index now that precomputed[] is built.
-    {
-        ZoneScopedN( "monmove_build_plan_index" );
-        plan_index.reserve( plannable.size() );
-        for( const auto index : std::views::iota( size_t{ 0 }, plannable.size() ) ) {
-            plan_index[plannable[index]] = static_cast<int>( index );
-        }
-    }
     // -----------------------------------------------------------------------
 
     const auto player_pos = u.bub_pos();
@@ -5981,8 +6567,9 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
             // Critters in impassable tiles get pushed away, unless it's not impassable for them
             if( !critter.is_dead() && m.impassable( critter.bub_pos() ) &&
                 !critter.can_move_to( critter.bub_pos() ) ) {
-                std::string msg = string_format( "%s can't move to its location!  %s  %s", critter.name(),
-                                                 critter.bub_pos().to_string(), m.tername( critter.bub_pos() ) );
+                std::string msg = string_format( "%s can't move to its location! %s %s", critter.name(),
+                                                 critter.bub_pos().to_string(),
+                                                 m.tername( critter.bub_pos() ) );
                 dbg( DL::Error ) << msg;
                 add_msg( m_debug, msg );
                 bool okay = false;
@@ -6007,8 +6594,14 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
                 critter.process_turn();
             }
 
+            if( monster_hallucination::needs_lifecycle_expiry( critter ) &&
+                one_in( monster_hallucination::expiry_one_in ) ) {
+                critter.die( nullptr );
+                continue;
+            }
+
             m.creature_in_field( critter );
-            if( calendar::once_every( 1_days ) ) {
+            if( action_time_scale::once_every_this_tick( 1_days ) ) {
                 if( critter.has_flag( MF_MILKABLE ) ) {
                     critter.refill_udders();
                 }
@@ -6036,8 +6629,8 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
     // they are guaranteed to run on the following turn.
     // -----------------------------------------------------------------------
     // Build eligible list paired with pre-computed distances so each monster's
-    // distance is calculated exactly once.  The pair is (dist, monster*) so
-    // the default comparator orders by distance first.
+    // distance is calculated exactly once.  The pair is (dist, monster*).  Order
+    // by the distance only, because the address differs between runs.
     std::vector<std::pair<int, monster *>> eligible;
     if( activity_skip_ai && cache != nullptr ) {
         ZoneScopedN( "monmove_build_eligible" );
@@ -6048,10 +6641,11 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
                 if( !critter->is_dead() &&
                     !activity_ai_paused->contains( critter ) &&
                     critter->is_simulated() ) {
-                    eligible_order.emplace_back( rl_dist( critter->bub_pos(), player_pos ), critter );
+                    eligible_order.emplace_back( rl_dist(
+                                                     critter->bub_pos(), player_pos ), critter );
                 }
             }
-            std::ranges::sort( eligible_order );
+            sort_by_distance( eligible_order );
             cache->eligible_order = std::move( eligible_order );
             cache->valid = true;
             use_activity_cache = true;
@@ -6095,15 +6689,11 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
         // this turn; next_turn is NOT advanced for them so they are highest-
         // priority next turn (no starvation).
         //
-        // nth_element is O(M) average — it partitions the N closest to the front
-        // without fully ordering them, which is all we need for the budget cut.
         // Only pay the ordering cost when the budget actually fires.
         if( effective_budget > 0 &&
             static_cast<int>( eligible.size() ) > effective_budget ) {
             ZoneScopedN( "monmove_apply_budget" );
-            std::nth_element( eligible.begin(),
-                              eligible.begin() + effective_budget,
-                              eligible.end() );
+            sort_by_distance( eligible );
             // Drain moves for budget-cut monsters to prevent accumulation.
             // Without this, a monster deferred for N turns accumulates N turns
             // of moves from process_turn(), then bursts through N actions when
@@ -6120,17 +6710,69 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
     // Compare against "LOD Tier 0 (Full AI)" to verify the budget floor is safe.
     TracyPlot( "LOD Eligible (post-cap)", static_cast<int64_t>( eligible.size() ) );
 
+    {
+        ZoneScopedN( "monmove_build_plannable" );
+        plannable.reserve( eligible.size() );
+        for( const auto &entry : eligible ) {
+            auto *critter = entry.second;
+            if( critter != nullptr &&
+                !critter->is_dead() &&
+                !activity_ai_paused->contains( critter ) &&
+                !critter->has_effect( effect_ai_controlled ) &&
+                !critter->has_effect( effect_ridden ) &&
+                critter->moves > 0 &&
+                critter->next_turn <= current_turn &&
+                critter->lod_tier < 2 &&
+                critter->is_simulated() ) {
+                plannable.push_back( critter );
+            }
+        }
+    }
+
+    {
+        ZoneScopedN( "monmove_collect_lure_tiles" );
+        lure_tiles = food_lure::collect_lure_tiles( m, plannable );
+    }
+    auto precomputed = std::vector<monster_plan_t> {};
+    {
+        ZoneScopedN( "monmove_compute_plans" );
+        precomputed = compute_monster_plans( {
+            .monsters = plannable,
+            .context = plan_ctx,
+            .seed = rng_bits(),
+            .parallel = parallel_enabled && parallel_monster_planning,
+        } );
+    }
+
+    {
+        ZoneScopedN( "monmove_build_plan_index" );
+        plan_index.reserve( plannable.size() );
+        for( const auto index : std::views::iota( size_t{ 0 }, plannable.size() ) ) {
+            plan_index[plannable[index]] = static_cast<int>( index );
+        }
+    }
+
     // LOD-D: execute each eligible monster's turn.
     // Bio-alarm helper — called after each monster finishes its move loop.
     // static const: string_id hash lookup happens once, not every turn.
     static const bionic_id bio_alarm( "bio_alarm" );
     const auto check_bio_alarm = [&]( const monster & critter ) {
-        if( !critter.is_dead() &&
-            u.has_active_bionic( bio_alarm ) &&
-            u.get_power_level() >= bio_alarm->power_trigger &&
-            rl_dist( u.bub_pos(), critter.bub_pos() ) <= 5 &&
-            !critter.is_hallucination() ) {
-            u.mod_power_level( -bio_alarm->power_trigger );
+        bool do_alarm = false;
+        if( !critter.is_dead() && !critter.is_hallucination() ) {
+            if( u.has_active_bionic( bio_alarm ) &&
+                u.get_power_level() >= bio_alarm->power_trigger &&
+                rl_dist( u.bub_pos(), critter.bub_pos() ) <= 5 ) {
+                u.mod_power_level( -bio_alarm->power_trigger );
+                do_alarm = true;
+            } else {
+                int ench_range = u.bonus_from_enchantments( 0.0, ench_val_MOTION_ALARM );
+                if( ench_range >= 1 &&
+                    rl_dist( u.bub_pos(), critter.bub_pos() ) <= ench_range ) {
+                    do_alarm = true;
+                }
+            }
+        }
+        if( do_alarm ) {
             add_msg( m_warning, _( "Your motion alarm goes off!" ) );
             cancel_activity_or_ignore_query( distraction_type::alert,
                                              _( "Your motion alarm goes off!" ) );
@@ -6187,6 +6829,37 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
     auto monmove_fallback_plans = int64_t{ 0 };
     auto monmove_serial_replans = int64_t{ 0 };
     auto monmove_controlled_moves = int64_t{ 0 };
+    auto monmove_action_repath_requests = int64_t{ 0 };
+    auto monmove_action_route_candidates = int64_t{ 0 };
+    auto monmove_action_idle = int64_t{ 0 };
+    auto monmove_action_move = int64_t{ 0 };
+    auto monmove_action_attack = int64_t{ 0 };
+    auto monmove_action_other = int64_t{ 0 };
+    const auto record_monmove_action = [&]( const monster & /*critter*/,
+    const monster_action_t &action ) {
+        if( action.needs_repath ) {
+            ++monmove_action_repath_requests;
+            if( action.kind == monster_action_kind::idle ) {
+                ++monmove_action_route_candidates;
+            }
+        }
+        switch( action.kind ) {
+            case monster_action_kind::idle:
+            case monster_action_kind::stumble:
+            case monster_action_kind::die:
+                ++monmove_action_idle;
+                break;
+            case monster_action_kind::move:
+                ++monmove_action_move;
+                break;
+            case monster_action_kind::attack:
+                ++monmove_action_attack;
+                break;
+            default:
+                ++monmove_action_other;
+                break;
+        }
+    };
     {
         ZoneScopedN( "monmove_execute_eligible" );
         for( const auto &entry : eligible ) {
@@ -6225,7 +6898,9 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
                    !critter.has_effect( effect_ridden ) ) {
                 ++monmove_move_iterations;
                 critter.made_footstep = false;
-                if( !critter.has_effect( effect_ai_controlled ) ) {
+                const auto use_direct_monster_move =
+                    critter.has_effect( effect_ai_controlled ) || critter.type->lua_ai.has_value();
+                if( !use_direct_monster_move ) {
                     if( !used_preplan ) {
                         used_preplan = true;
                         const auto it = plan_index.find( &critter );
@@ -6246,7 +6921,7 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
                         ++monmove_serial_replans;
                         {
                             ZoneScopedN( "monmove_serial_replan" );
-                            critter.plan();
+                            critter.apply_plan( critter.compute_plan( replan_ctx ) );
                         }
                     }
                     const monster_action_t action = [&critter]() {
@@ -6254,6 +6929,7 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
                         return critter.decide_action();
                     }
                     ();
+                    record_monmove_action( critter, action );
                     {
                         ZoneScopedN( "monmove_execute_action" );
                         critter.execute_action( action );
@@ -6264,6 +6940,11 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
                         ZoneScopedN( "monmove_controlled_move" );
                         critter.move();
                     }
+                }
+                // The action can despawn the monster, e.g. when it kills the player and a death
+                // hook moves the player to another dimension.
+                if( critter.is_dead() ) {
+                    break;
                 }
                 {
                     ZoneScopedN( "monmove_process_triggers" );
@@ -6288,6 +6969,12 @@ auto game::monmove( const monster_activity_ai_mode mode, activity_monmove_cache 
     TracyPlot( "Monmove Fallback Plans", monmove_fallback_plans );
     TracyPlot( "Monmove Serial Replans", monmove_serial_replans );
     TracyPlot( "Monmove Controlled Moves", monmove_controlled_moves );
+    TracyPlot( "Monmove Action Repath Requests", monmove_action_repath_requests );
+    TracyPlot( "Monmove Action Route Candidates", monmove_action_route_candidates );
+    TracyPlot( "Monmove Action Idle", monmove_action_idle );
+    TracyPlot( "Monmove Action Move", monmove_action_move );
+    TracyPlot( "Monmove Action Attack", monmove_action_attack );
+    TracyPlot( "Monmove Action Other", monmove_action_other );
 
     if( activity_skip_ai ) {
         ZoneScopedN( "monmove_activity_restore_lod" );
@@ -6333,43 +7020,44 @@ void game::npcmove()
     processing_npcs_ = true;
     const bool has_creature_do_turn_hooks = cata::has_hooks( "on_creature_do_turn" );
     const bool has_npc_do_turn_hooks = cata::has_hooks( "on_npc_do_turn" );
-    for( npc &guy : g->all_npcs() ) {
+    for( npc &npc_ : g->all_npcs() ) {
         // Don't process NPCs in unloaded submaps like a LEMON
-        if( !guy.is_simulated() ) {
+        if( !npc_.is_simulated() ) {
             continue;
         }
         if( has_creature_do_turn_hooks || has_npc_do_turn_hooks ) {
             ZoneScopedN( "npc_turn_hooks" );
             if( has_creature_do_turn_hooks ) {
-                cata::run_hooks( "on_creature_do_turn", [&guy]( sol::table & params ) {
-                    params["creature"] = static_cast<Creature *>( &guy );
+                cata::run_hooks( "on_creature_do_turn", [&npc_]( sol::table & params ) {
+                    params["creature"] = static_cast<Creature *>( &npc_ );
                 } );
             }
             if( has_npc_do_turn_hooks ) {
-                cata::run_hooks( "on_npc_do_turn", [&guy]( sol::table & params ) {
-                    params["npc"] = &guy;
+                cata::run_hooks( "on_npc_do_turn", [&npc_]( sol::table & params ) {
+                    params["npc"] = &npc_;
                 } );
             }
         }
 
         int turns = 0;
-        if( guy.is_mounted() ) {
-            guy.check_mount_is_spooked();
+        if( npc_.is_mounted() ) {
+            npc_.check_mount_is_spooked();
         }
-        m.creature_in_field( guy );
+        m.creature_in_field( npc_ );
         {
             ZoneScopedN( "npc_process_turn" );
-            if( !guy.has_effect( effect_npc_suspend ) ) {
-                guy.process_turn();
+            if( !npc_.has_effect( effect_npc_suspend ) ) {
+                npc_.process_turn();
+                npc_.process_items();
             }
         }
-        while( !guy.is_dead() && guy.moves > 0 && turns < 10 &&
-               ( !guy.in_sleep_state() || guy.activity->id() == ACT_OPERATION )
+        while( !npc_.is_dead() && npc_.moves > 0 && turns < 10 &&
+               ( !npc_.in_sleep_state() || npc_.activity->id() == ACT_OPERATION )
              ) {
             ZoneScopedN( "npc_move_iter" );
-            int moves = guy.moves;
-            guy.move();
-            if( moves == guy.moves ) {
+            int moves = npc_.moves;
+            npc_.move();
+            if( moves == npc_.moves ) {
                 // Count every time we exit npc::move() without spending any moves.
                 turns++;
             }
@@ -6379,7 +7067,7 @@ void game::npcmove()
             // there will be no meaningful debug output.
             if( turns == 9 ) {
                 debugmsg( "NPC %s entered infinite loop.  Turning on debug mode",
-                          guy.name );
+                          npc_.name );
                 debug_mode = true;
             }
         }
@@ -6387,12 +7075,12 @@ void game::npcmove()
         // If we spun too long trying to decide what to do (without spending moves),
         // Invoke cognitive suspension to prevent an infinite loop.
         if( turns == 10 ) {
-            add_msg( _( "%s faints!" ), guy.name );
-            guy.reboot();
+            add_msg( _( "%s faints!" ), npc_.name );
+            npc_.reboot();
         }
 
-        if( !guy.is_dead() ) {
-            guy.npc_update_body();
+        if( !npc_.is_dead() ) {
+            npc_.npc_update_body();
         }
     }
     processing_npcs_ = false;
@@ -6412,43 +7100,43 @@ void game::sleep_skip_npc_process()
     // Every ~30 in-game minutes, re-examine sleeping NPCs and wake any whose
     // sleep need is satisfied or whose player has woken up.  Otherwise, renew
     // their lying-down effect for another 30-minute window.
-    if( calendar::once_every( 30_minutes ) ) {
-        for( npc &guy : g->all_npcs() ) {
-            if( guy.is_dead() || !guy.in_sleep_state() ) {
+    if( action_time_scale::once_every_this_tick( 30_minutes ) ) {
+        for( npc &npc_ : g->all_npcs() ) {
+            if( npc_.is_dead() || !npc_.in_sleep_state() ) {
                 continue;
             }
             // Wake threshold: fatigue <= 25 mirrors the natural wake-up check in
             // player_hardcoded_effects.cpp (effect_sleep handler).
             const bool player_awake = !u.in_sleep_state();
-            const bool npc_rested   = guy.get_fatigue() <= 25;
+            const bool npc_rested   = npc_.get_fatigue() <= 25;
             if( player_awake || npc_rested ) {
-                guy.wake_up();
+                npc_.wake_up();
             } else {
                 // Renew for another 30 minutes so the effect does not expire mid-sleep.
-                guy.add_effect( effect_lying_down, 30_minutes, bodypart_str_id::NULL_ID(), 1 );
+                npc_.add_effect( effect_lying_down, 30_minutes, bodypart_str_id::NULL_ID(), 1 );
             }
         }
     }
 
-    for( npc &guy : g->all_npcs() ) {
-        if( guy.is_dead() ) {
+    for( npc &npc_ : g->all_npcs() ) {
+        if( npc_.is_dead() ) {
             continue;
         }
 
-        if( !guy.in_sleep_state() ) {
+        if( !npc_.in_sleep_state() ) {
             // If the NPC has an active non-suspendable activity, leave them alone.
-            if( *guy.activity && !guy.activity->is_suspendable() ) {
+            if( *npc_.activity && !npc_.activity->is_suspendable() ) {
                 continue;
             }
             // Cancel any suspendable activity (it goes to the backlog for later
             // resumption) and begin sleep via effect_lying_down.
-            if( *guy.activity ) {
-                guy.cancel_activity();
+            if( *npc_.activity ) {
+                npc_.cancel_activity();
             }
             // Only put the NPC to sleep if they still need rest.  This avoids
             // re-sleeping NPCs that were just woken because their fatigue was satisfied.
-            if( !guy.has_effect( effect_lying_down ) && guy.get_fatigue() > 25 ) {
-                guy.add_effect( effect_lying_down, 30_minutes, bodypart_str_id::NULL_ID(), 1 );
+            if( !npc_.has_effect( effect_lying_down ) && npc_.get_fatigue() > 25 ) {
+                npc_.add_effect( effect_lying_down, 30_minutes, bodypart_str_id::NULL_ID(), 1 );
             }
         }
 
@@ -6456,14 +7144,15 @@ void game::sleep_skip_npc_process()
         // field damage, effect ticking via process_turn(), and sleep-recovery
         // body updates (fatigue, healing, etc.) via npc_update_body().
         // The move loop is intentionally skipped — sleeping NPCs don't move.
-        if( guy.is_mounted() ) {
-            guy.check_mount_is_spooked();
+        if( npc_.is_mounted() ) {
+            npc_.check_mount_is_spooked();
         }
-        m.creature_in_field( guy );
-        if( !guy.has_effect( effect_npc_suspend ) ) {
-            guy.process_turn();
+        m.creature_in_field( npc_ );
+        if( !npc_.has_effect( effect_npc_suspend ) ) {
+            npc_.process_turn();
+            npc_.process_items();
         }
-        guy.npc_update_body();
+        npc_.npc_update_body();
     }
     processing_npcs_ = false;
     cleanup_dead();
@@ -6561,7 +7250,7 @@ void game::knockback( std::vector<tripoint_bub_ms> &traj, int stun, int dam_mult
             add_msg( _( "%s was stunned!" ), targ->name() );
         }
         for( size_t i = 1; i < traj.size(); i++ ) {
-            if( m.impassable( traj[i].xy() ) || m.obstructed_by_vehicle_rotation( tp, traj[i] ) ) {
+            if( m.impassable( traj[i] ) || m.obstructed_by_vehicle_rotation( tp, traj[i] ) ) {
                 targ->setpos( traj[i - 1] );
                 force_remaining = traj.size() - i;
                 if( stun != 0 ) {
@@ -6584,8 +7273,8 @@ void game::knockback( std::vector<tripoint_bub_ms> &traj, int stun, int dam_mult
                 if( critter_at<monster>( traj.front() ) ) {
                     add_msg( _( "%s collided with something else and sent it flying!" ),
                              targ->name() );
-                } else if( npc *const guy = critter_at<npc>( traj.front() ) ) {
-                    if( guy->male ) {
+                } else if( npc *const npc_ = critter_at<npc>( traj.front() ) ) {
+                    if( npc_->male ) {
                         add_msg( _( "%s collided with someone else and sent him flying!" ),
                                  targ->name() );
                     } else {
@@ -6626,7 +7315,7 @@ void game::knockback( std::vector<tripoint_bub_ms> &traj, int stun, int dam_mult
             add_msg( _( "%s was stunned!" ), targ->name );
         }
         for( size_t i = 1; i < traj.size(); i++ ) {
-            if( m.impassable( traj[i].xy() ) ||
+            if( m.impassable( traj[i] ) ||
                 m.obstructed_by_vehicle_rotation( tp, traj[i] ) ) {  // oops, we hit a wall!
                 targ->setpos( traj[i - 1] );
                 force_remaining = traj.size() - i;
@@ -6665,8 +7354,8 @@ void game::knockback( std::vector<tripoint_bub_ms> &traj, int stun, int dam_mult
                 if( critter_at<monster>( traj_front ) ) {
                     add_msg( _( "%s collided with something else and sent it flying!" ),
                              targ->name );
-                } else if( npc *const guy = critter_at<npc>( traj_front ) ) {
-                    if( guy->male ) {
+                } else if( npc *const npc_ = critter_at<npc>( traj_front ) ) {
+                    if( npc_->male ) {
                         add_msg( _( "%s collided with someone else and sent him flying!" ),
                                  targ->name );
                     } else {
@@ -6756,8 +7445,8 @@ void game::knockback( std::vector<tripoint_bub_ms> &traj, int stun, int dam_mult
                 traj.erase( traj.begin(), traj.begin() + i );
                 if( critter_at<monster>( traj.front() ) ) {
                     add_msg( _( "You collided with something and sent it flying!" ) );
-                } else if( npc *const guy = critter_at<npc>( traj.front() ) ) {
-                    if( guy->male ) {
+                } else if( npc *const npc_ = critter_at<npc>( traj.front() ) ) {
+                    if( npc_->male ) {
                         add_msg( _( "You collided with someone and sent him flying!" ) );
                     } else {
                         add_msg( _( "You collided with someone and sent her flying!" ) );
@@ -6847,10 +7536,9 @@ T *game::critter_at( const tripoint_bub_ms &p, bool allow_hallucination )
         }
     }
     if constexpr( wants_npc ) {
-        for( auto &cur_npc : active_npc ) {
-            if( cur_npc->bub_pos() == p && !cur_npc->is_dead() ) {
-                return dynamic_cast<T *>( cur_npc.get() );
-            }
+        if( const auto npc_ = MAPBUFFER_REGISTRY.get( current_dimension_id_ ).find_active_npc(
+                                  bub_to_abs( p ) ) ) {
+            return dynamic_cast<T *>( npc_.get() );
         }
     }
     return nullptr;
@@ -6858,6 +7546,47 @@ T *game::critter_at( const tripoint_bub_ms &p, bool allow_hallucination )
 
 template<typename T>
 const T *game::critter_at( const tripoint_bub_ms &p, bool allow_hallucination ) const
+{
+    return const_cast<game *>( this )->critter_at<T>( p, allow_hallucination );
+}
+
+template<typename T>
+auto game::critter_at( const tripoint_abs_ms &p, bool allow_hallucination ) -> T *
+{
+    using lookup_type = std::remove_cv_t<T>;
+    constexpr auto wants_monster = std::is_base_of_v<lookup_type, monster>;
+    constexpr auto wants_player = std::is_base_of_v<lookup_type, avatar>;
+    constexpr auto wants_npc = std::is_base_of_v<lookup_type, npc>;
+    constexpr auto return_ridden_monster = std::is_same_v<lookup_type, monster> ||
+                                           std::is_same_v<lookup_type, Creature>;
+
+    if( const shared_ptr_fast<monster> mon_ptr = critter_tracker->find( p ) ) {
+        if( !allow_hallucination && mon_ptr->is_hallucination() ) {
+            return nullptr;
+        }
+        if( !mon_ptr->has_effect( effect_ridden ) || return_ridden_monster ) {
+            if constexpr( wants_monster ) {
+                return dynamic_cast<T *>( mon_ptr.get() );
+            } else {
+                return nullptr;
+            }
+        }
+    }
+    if constexpr( wants_player ) {
+        if( p == u.abs_pos() ) {
+            return dynamic_cast<T *>( &u );
+        }
+    }
+    if constexpr( wants_npc ) {
+        if( const auto npc_ = MAPBUFFER_REGISTRY.get( current_dimension_id_ ).find_active_npc( p ) ) {
+            return dynamic_cast<T *>( npc_.get() );
+        }
+    }
+    return nullptr;
+}
+
+template<typename T>
+auto game::critter_at( const tripoint_abs_ms &p, bool allow_hallucination ) const -> const T *
 {
     return const_cast<game *>( this )->critter_at<T>( p, allow_hallucination );
 }
@@ -6870,6 +7599,18 @@ template avatar *game::critter_at<avatar>( const tripoint_bub_ms &, bool );
 template const Character *game::critter_at<Character>( const tripoint_bub_ms &, bool ) const;
 template Character *game::critter_at<Character>( const tripoint_bub_ms &, bool );
 template const Creature *game::critter_at<Creature>( const tripoint_bub_ms &, bool ) const;
+template const monster *game::critter_at<monster>( const tripoint_abs_ms &, bool ) const;
+template monster *game::critter_at<monster>( const tripoint_abs_ms &, bool );
+template const npc *game::critter_at<npc>( const tripoint_abs_ms &, bool ) const;
+template npc *game::critter_at<npc>( const tripoint_abs_ms &, bool );
+template const player *game::critter_at<player>( const tripoint_abs_ms &, bool ) const;
+template player *game::critter_at<player>( const tripoint_abs_ms &, bool );
+template const avatar *game::critter_at<avatar>( const tripoint_abs_ms &, bool ) const;
+template avatar *game::critter_at<avatar>( const tripoint_abs_ms &, bool );
+template const Character *game::critter_at<Character>( const tripoint_abs_ms &, bool ) const;
+template Character *game::critter_at<Character>( const tripoint_abs_ms &, bool );
+template const Creature *game::critter_at<Creature>( const tripoint_abs_ms &, bool ) const;
+template Creature *game::critter_at<Creature>( const tripoint_abs_ms &, bool );
 
 template<typename T>
 shared_ptr_fast<T> game::shared_from( const T &critter )
@@ -6879,7 +7620,8 @@ shared_ptr_fast<T> game::shared_from( const T &critter )
         return std::dynamic_pointer_cast<T>( u_shared_ptr );
     }
     if( critter.is_monster() ) {
-        if( const shared_ptr_fast<monster> mon_ptr = critter_tracker->find( critter.bub_pos() ) ) {
+        if( const shared_ptr_fast<monster> mon_ptr = critter.get_mapbuffer().creature_tracker().find(
+                    critter.abs_pos() ) ) {
             if( static_cast<const Creature *>( mon_ptr.get() ) == static_cast<const Creature *>( &critter ) ) {
                 return std::dynamic_pointer_cast<T>( mon_ptr );
             }
@@ -6975,6 +7717,10 @@ monster *game::place_critter_around( const shared_ptr_fast<monster> &mon,
                                      bool forced )
 {
     std::optional<tripoint_bub_ms> where;
+    const auto center_sm = project_to<coords::sm>( center );
+    if( m.inbounds( center_sm ) && !m.active_submap_view( map_local_to_abs( m, center_sm ) ) ) {
+        m.load( m.get_abs_sub(), true );
+    }
     if( forced || can_place_monster( *mon, center ) ) {
         where = center;
     }
@@ -6988,8 +7734,9 @@ monster *game::place_critter_around( const shared_ptr_fast<monster> &mon,
     if( !where ) {
         return nullptr;
     }
+    mon->set_dimension( m.get_bound_dimension() );
     mon->spawn( *where );
-    return critter_tracker->add( mon ) ? mon.get() : nullptr;
+    return mon->get_mapbuffer().creature_tracker().add( mon ) ? mon.get() : nullptr;
 }
 
 monster *game::place_critter_within( const mtype_id &id,
@@ -7016,8 +7763,9 @@ monster *game::place_critter_within( const shared_ptr_fast<monster> &mon,
     if( !where ) {
         return nullptr;
     }
+    mon->set_dimension( m.get_bound_dimension() );
     mon->spawn( *where );
-    return critter_tracker->add( mon ) ? mon.get() : nullptr;
+    return mon->get_mapbuffer().creature_tracker().add( mon ) ? mon.get() : nullptr;
 }
 
 size_t game::num_creatures() const
@@ -7025,14 +7773,14 @@ size_t game::num_creatures() const
     return critter_tracker->size() + active_npc.size() + 1; // 1 == g->u
 }
 
-bool game::update_zombie_pos( const monster &critter, const tripoint_bub_ms &pos )
+auto game::update_zombie_pos( const monster &critter, const tripoint_abs_ms &pos ) -> bool
 {
-    return critter_tracker->update_pos( critter, pos );
+    return critter.get_mapbuffer().creature_tracker().update_pos( critter, pos );
 }
 
 void game::remove_zombie( const monster &critter )
 {
-    critter_tracker->remove( critter );
+    critter.get_mapbuffer().creature_tracker().remove( critter );
 }
 
 void game::erase_npc( character_id id )
@@ -7044,6 +7792,8 @@ void game::erase_npc( character_id id )
         debugmsg( "game::erase_npc: NPC (%d) not found in active_npc.", id.get_value() );
         return;
     }
+    explosion_handler::get_explosion_queue().invalidate_source( it->get() );
+    ( *it )->get_mapbuffer().remove_active_npc( **it );
     active_npc.erase( it );
 }
 
@@ -7083,6 +7833,7 @@ bool game::spawn_hallucination( const tripoint_bub_ms &p )
     const mtype_id &mt = MonsterGenerator::generator().get_valid_hallucination();
     const shared_ptr_fast<monster> phantasm = make_shared_fast<monster>( mt );
     phantasm->hallucination = true;
+    phantasm->set_dimension( m.get_bound_dimension() );
     phantasm->spawn( p );
     cata::run_hooks( "on_creature_spawn", [&]( sol::table & params ) {
         params["creature"] = phantasm.get();
@@ -7093,7 +7844,7 @@ bool game::spawn_hallucination( const tripoint_bub_ms &p )
 
     //Don't attempt to place phantasms inside of other creatures
     if( !critter_at( phantasm->bub_pos(), true ) ) {
-        return critter_tracker->add( phantasm );
+        return phantasm->get_mapbuffer().creature_tracker().add( phantasm );
     } else {
         return false;
     }
@@ -7136,7 +7887,7 @@ bool game::swap_critters( Creature &a, Creature &b )
             return false;
         }
 
-        critter_tracker->swap_positions( *m1, *m2 );
+        m1->get_mapbuffer().creature_tracker().swap_positions( *m1, *m2 );
         return true;
     }
 
@@ -7539,8 +8290,15 @@ void game::control_vehicle()
             veh_part = vp->part_index();
         }
     }
-    if( veh != nullptr && veh->player_in_control( u ) &&
-        veh->avail_part_with_feature( veh_part, "CONTROLS", true ) >= 0 ) {
+    if( veh != nullptr && veh_part < 0 ) {
+        // Remote control: the player is not standing on the vehicle, so there is no part to
+        // check for controls. player_in_control() verifies the remote link (and drops it if lost).
+        if( !veh->player_in_control( u ) ) {
+            return;
+        }
+        veh->use_controls( tripoint_bub_ms( u.bub_pos() ) );
+    } else if( veh != nullptr && veh->player_in_control( u ) &&
+               veh->avail_part_with_feature( veh_part, "CONTROLS", true ) >= 0 ) {
         veh->use_controls( tripoint_bub_ms( u.bub_pos() ) );
     } else if( veh && veh->player_in_control( u ) &&
                veh->avail_part_with_feature( veh_part, "CONTROL_ANIMAL", true ) >= 0 ) {
@@ -7550,6 +8308,10 @@ void game::control_vehicle()
                         ( veh->avail_part_with_feature( veh_part, "CONTROL_ANIMAL", true ) >= 0 &&
                           veh->has_engine_type( fuel_type_animal, false ) && veh->has_harnessed_animal() ) ) &&
                u.in_vehicle ) {
+        if( u.has_trait( trait_WAYFARER_SELF ) && veh->type != vproto_id( "none" ) ) {
+            add_msg( m_info, _( "You refuse to take control of this vehicle." ) );
+            return;
+        }
         if( u.has_trait( trait_WAYFARER ) ) {
             add_msg( m_info, _( "You refuse to take control of this vehicle." ) );
             return;
@@ -7563,6 +8325,9 @@ void game::control_vehicle()
                 return;
             }
             u.controlling_vehicle = true;
+            if( u.movement_mode_is( CMM_PRONE ) ) {
+                u.set_movement_mode( CMM_WALK );
+            }
             add_msg( _( "You take control of the %s." ), veh->name );
         } else {
             if( !veh->handle_potential_theft( u ) ) {
@@ -7738,7 +8503,7 @@ bool game::npc_menu( npc &who, const bool &force )
         u.mod_moves( -100 );
     } else if( choice == attack ) {
         if( who.is_enemy() || query_yn( _( "You may be attacked!  Proceed?" ) ) ) {
-            u.melee_attack( who, true );
+            avatar_action::melee_attack_while_handling_manual_combat_mode( u, who );
             who.on_attacked( u );
         }
     } else if( choice == disarm ) {
@@ -8369,8 +9134,7 @@ void game::pickup_feet()
     }
 }
 
-//Shift player by one tile, look_around(), then restore previous position.
-//represents carefully peeking around a corner, hence the large move cost.
+// Shift player by one tile for rendering/look_around(), then restore previous position.
 void game::peek()
 {
     const std::optional<tripoint_rel_ms> p = choose_direction( _( "Peek where?" ), true );
@@ -8378,44 +9142,49 @@ void game::peek()
         return;
     }
 
+    const auto current_pos = u.bub_pos();
+    const auto peek_pos = current_pos + *p;
     if( p->z() != 0 ) {
-        const auto old_pos = u.bub_pos();
-        vertical_move( p->z(), false, true );
-
-        if( old_pos != u.bub_pos() ) {
-            vertical_move( p->z() * -1, false, true );
-        } else {
+        const auto can_fly = character_funcs::can_fly( u );
+        if( !m.valid_move( current_pos, peek_pos, false, can_fly ) ) {
             return;
         }
     }
 
-    if( m.impassable( u.bub_pos() + *p ) ||
-        m.obstructed_by_vehicle_rotation( u.bub_pos(), u.bub_pos() + *p ) ) {
+    if( m.impassable( peek_pos ) ||
+        m.obstructed_by_vehicle_rotation( current_pos, peek_pos ) ) {
         return;
     }
 
-    peek( u.bub_pos() + *p );
+    peek( *p );
 }
 
-void game::peek( const tripoint_bub_ms &p )
+void game::peek( const tripoint_rel_ms &p )
 {
-    u.moves -= 200;
-    auto prev = u.bub_pos();
-    u.setpos( p );
+    const auto prev = u.abs_pos();
+    const auto peek_pos = prev + p;
+    auto restore_player_pos = [&]() {
+        u.setpos( prev );
+        m.invalidate_map_cache( get_levz() );
+    };
+    auto restore_on_return = on_out_of_scope( restore_player_pos );
+
+    u.setpos( peek_pos );
     // Force a full cache rebuild from the peek position so look_around renders
     // correct FOV and lighting.  Without this, lightmap_dirty may already be
     // false (built from the pre-peek player position earlier this turn), causing
     // look_around to display stale lighting and visibility.
-    m.invalidate_map_cache( p.z() );
-    auto center = p;
+    m.invalidate_map_cache( get_levz() );
+    auto center = u.bub_pos();
     const look_around_result result = look_around( /*show_window=*/true, center, center, false, false,
                                       true );
-    u.setpos( prev );
+    restore_player_pos();
+    restore_on_return.cancel();
+    u.moves -= 200;
 
     if( result.peek_action && *result.peek_action == PA_BLIND_THROW ) {
-        avatar_action::plthrow( u, nullptr, p );
+        avatar_action::plthrow( u, nullptr, abs_to_bub( peek_pos ) );
     }
-    m.invalidate_map_cache( p.z() );
 }
 ////////////////////////////////////////////////////////////////////////////////////////////
 std::optional<tripoint_bub_ms> game::look_debug()
@@ -8513,10 +9282,16 @@ void game::print_all_tile_info( const tripoint_bub_ms &lp, const catacurses::win
 
             if( creature != nullptr ) {
                 std::vector<std::string> buf;
-                if( u.sees_with_infrared( *creature ) ) {
+                enchantment_vision_id special = u.sees_with_specials( *creature );
+                if( special != enchantment_vision_id::NULL_ID() ) {
+                    if( special->use_normal_mon_tile() ) {
+                        int vLines = last_line - line;
+                        line = creature->print_info( w_look, ++line, vLines, column );
+                    } else {
+                        buf.emplace_back( special->get_mon_desc( *creature ) );
+                    }
+                } else if( u.sees_with_infrared( *creature ) ) {
                     creature->describe_infrared( buf );
-                } else if( u.sees_with_specials( *creature ) ) {
-                    creature->describe_specials( buf );
                 }
                 for( const std::string &s : buf ) {
                     mvwprintw( w_look, point( 1, ++line ), s );
@@ -8585,13 +9360,13 @@ void game::print_terrain_info( const tripoint_bub_ms &lp, const catacurses::wind
     const auto &terrain = m.ter( lp ).obj();
     const auto terrain_color = terrain.color();
     const oter_id &cur_ter_m = get_overmapbuffer( current_dimension_id_ ).ter( tripoint_abs_omt(
-                                   project_to<coords::omt>( m.bub_to_abs(
-                                           lp ) ) ) );
+                                   project_to<coords::omt>( bub_to_abs( lp ) ) ) );
     const auto location_color = cur_ter_m->get_color( uistate.overmap_show_land_use_codes );
     const auto terrain_desc = terrain.description.translated();
     const std::string tile = m.tername( lp );
-    const auto coverage = m.coverage( lp );
-    const auto block_chance = m.obstacle_coverage( u.bub_pos(), lp );
+    const auto concealment = m.coverage( lp );
+    const auto cover = m.has_furn( lp ) ? m.furn( lp ).obj().bash.ranged->block_unaimed_chance : m.ter(
+                           lp ).obj().bash.ranged->block_unaimed_chance;
     const auto move_cost = m.move_cost( lp );
     const auto move_cost_is_zero = move_cost == 0;
     const auto move_cost_str = move_cost_is_zero ? _( "Impassable " ) :
@@ -8626,15 +9401,36 @@ void game::print_terrain_info( const tripoint_bub_ms &lp, const catacurses::wind
                                                    furniture_desc ) - 1;
             line += desc_lines;
         }
+        if( furniture.fluid_grid && furniture.fluid_grid->role == fluid_grid_role::tank &&
+            furniture.fluid_grid->allow_output ) {
+            auto dispensable_liquids = std::vector<std::string> {};
+            if( furniture.fluid_grid->universal_liquids ) {
+                const auto *vars = m.furn_vars( lp );
+                const auto assigned_liquid = vars == nullptr ? std::string{} :
+                                             vars->get( "fluid_grid_assigned_liquid", "" );
+                if( !assigned_liquid.empty() ) {
+                    dispensable_liquids.emplace_back( item::nname( itype_id( assigned_liquid ) ) );
+                }
+            } else {
+                dispensable_liquids = furniture.fluid_grid->allowed_liquids |
+                std::views::transform( []( const itype_id & liquid ) {
+                    return item::nname( liquid );
+                } ) | std::ranges::to<std::vector>();
+            }
+            const auto dispense_desc = dispensable_liquids.empty() ?
+                                       _( "Can dispense any allowed liquid; the type is assigned when filled." ) :
+                                       string_format( _( "Can dispense: %s." ), join( dispensable_liquids, ", " ) );
+            fold_and_print( w_look, point( column, ++line ), max_width, c_light_gray, dispense_desc );
+        }
     }
 
-    if( coverage > 0 ) {
+    if( concealment > 0 ) {
         fold_and_print( w_look, point( column, ++line ), max_width, c_dark_gray,
-                        _( "Cover: %d%%" ), coverage );
+                        _( "Concealment: %d%%" ), concealment );
     }
-    if( block_chance > 0 ) {
+    if( cover > 0_pct ) {
         fold_and_print( w_look, point( column, ++line ), max_width, c_dark_gray,
-                        _( "Block: %d%%" ), block_chance );
+                        _( "Cover: %d%%" ), cover / 1_pct );
     }
 
     std::vector<std::string> feature_lines = foldstring( m.features( lp ), max_width );
@@ -8646,10 +9442,12 @@ void game::print_terrain_info( const tripoint_bub_ms &lp, const catacurses::wind
     std::string signage = m.get_signage( lp );
     if( !signage.empty() ) {
         std::string sign_string = u.has_trait( trait_ILLITERATE ) ? "???" : signage;
-        mvwprintz( w_look, point( column, ++line ), c_light_gray, _( "Sign: %s" ), sign_string );
+        auto col = c_light_gray;
+        print_colored_text( w_look, point( column, ++line ), col, col, string_format( _( "Sign: %s" ),
+                            sign_string ) );
     }
 
-    if( m.has_zlevels() && lp.z() > -OVERMAP_DEPTH && !m.has_floor( lp ) ) {
+    if( lp.z() > -OVERMAP_DEPTH && !m.has_floor( lp ) ) {
         tripoint_bub_ms below( lp.xy(), lp.z() - 1 );
         std::string tile_below = m.tername( below );
         if( m.has_furn( below ) ) {
@@ -8796,12 +9594,12 @@ void game::print_graffiti_info( const tripoint_bub_ms &lp, const catacurses::win
 
 bool game::check_zone( const zone_type_id &type, const tripoint_bub_ms &where ) const
 {
-    return zone_manager::get_manager().has( type, m.bub_to_abs( where ) );
+    return zone_manager::get_manager().has( type, bub_to_abs( where ) );
 }
 
 bool game::check_near_zone( const zone_type_id &type, const tripoint_bub_ms &where ) const
 {
-    return zone_manager::get_manager().has_near( type, m.bub_to_abs( where ) );
+    return zone_manager::get_manager().has_near( type, bub_to_abs( where ) );
 }
 
 bool game::is_zones_manager_open() const
@@ -8926,11 +9724,11 @@ void game::zones_manager()
         w_zones_border = catacurses::newwin( w_zone_height, width,
                                              point( offsetX, 0 ) );
         w_zones_info = catacurses::newwin( zone_ui_height - zone_options_height - 1,
-                                           width - 2, point( offsetX + 1, w_zone_height ) );
+                                           width - 2, point( offsetX + 1, w_zone_height + zone_options_height ) );
         w_zones_info_border = catacurses::newwin( zone_ui_height, width,
                               point( offsetX, w_zone_height ) );
         w_zones_options = catacurses::newwin( zone_options_height - 1, width - 2,
-                                              point( offsetX + 1, TERMY - zone_options_height ) );
+                                              point( offsetX + 1, w_zone_height ) );
 
         ui.position( point( offsetX, 0 ), point( width, TERMY ) );
     } );
@@ -8967,7 +9765,7 @@ void game::zones_manager()
         if( show_all_zones ) {
             zones = mgr.get_zones();
         } else {
-            const auto &u_abs_pos = m.bub_to_abs( u.bub_pos() );
+            const auto &u_abs_pos = u.abs_pos();
             for( zone_manager::ref_zone_data &ref : mgr.get_zones() ) {
                 const auto &zone_abs_pos = ref.get().get_center_point();
                 if( u_abs_pos.z() == zone_abs_pos.z() && rl_dist( u_abs_pos, zone_abs_pos ) <= 50 ) {
@@ -8987,18 +9785,12 @@ void game::zones_manager()
         if( zone_cnt > 0 ) {
             const auto &zone = zones[active_index].get();
 
-            if( zone.has_options() ) {
-                const auto &descriptions = zone.get_options().get_descriptions();
+            mvwprintz( w_zones_options, point_east, c_white, mgr.get_name_from_type( zone.get_type() ) );
 
-                // NOLINTNEXTLINE(cata-use-named-point-constants)
-                mvwprintz( w_zones_options, point( 1, 0 ), c_white, _( "Options" ) );
-
-                int y = 1;
-                for( const auto &desc : descriptions ) {
-                    mvwprintz( w_zones_options, point( 3, y ), c_white, desc.first );
-                    mvwprintz( w_zones_options, point( 20, y ), c_white, desc.second );
-                    y++;
-                }
+            auto y = 1;
+            for( const auto &desc : zone.get_options().get_descriptions() ) {
+                y += fold_and_print( w_zones_options, point( 3, y ), width - 6, c_white, "%s",
+                                     desc.first + desc.second );
             }
         }
 
@@ -9069,15 +9861,15 @@ void game::zones_manager()
             const look_around_result second = look_around( /*show_window=*/false, center, *first.position,
                     true, true, false );
             if( second.position ) {
-                auto first_abs = m.bub_to_abs( tripoint_bub_ms( std::min( first.position->x(),
-                                               second.position->x() ),
-                                               std::min( first.position->y(), second.position->y() ),
-                                               std::min( first.position->z(),
+                auto first_abs = bub_to_abs( tripoint_bub_ms( std::min( first.position->x(),
+                                             second.position->x() ),
+                                             std::min( first.position->y(), second.position->y() ),
+                                             std::min( first.position->z(),
                                                        second.position->z() ) ) );
-                auto second_abs = m.bub_to_abs( tripoint_bub_ms( std::max( first.position->x(),
-                                                second.position->x() ),
-                                                std::max( first.position->y(), second.position->y() ),
-                                                std::max( first.position->z(),
+                auto second_abs = bub_to_abs( tripoint_bub_ms( std::max( first.position->x(),
+                                              second.position->x() ),
+                                              std::max( first.position->y(), second.position->y() ),
+                                              std::max( first.position->z(),
                                                         second.position->z() ) ) );
                 return std::pair<tripoint_abs_ms, tripoint_abs_ms>( first_abs, second_abs );
             }
@@ -9108,7 +9900,7 @@ void game::zones_manager()
 
             int iNum = 0;
 
-            auto player_absolute_pos = m.bub_to_abs( u.bub_pos() );
+            auto player_absolute_pos = u.abs_pos();
 
             //Display saved zones
             for( auto &i : zones ) {
@@ -9125,11 +9917,7 @@ void game::zones_manager()
 
                     //Draw Zone name
                     mvwprintz( w_zones, point( 3, iNum - start_index ), colorLine,
-                               trim_by_length( zone.get_name(), 15 ) );
-
-                    //Draw Type name
-                    mvwprintz( w_zones, point( 20, iNum - start_index ), colorLine,
-                               mgr.get_name_from_type( zone.get_type() ) );
+                               trim_by_length( zone.get_name(), 28 ) );
 
                     auto center = zone.get_center_point();
 
@@ -9279,16 +10067,16 @@ void game::zones_manager()
                         static_popup message_pop;
                         message_pop.on_top( true );
                         message_pop.message( "%s", _( "Moving zone." ) );
-                        const auto zone_local_start_point = m.abs_to_bub( zone.get_start_point() );
-                        const auto zone_local_end_point = m.abs_to_bub( zone.get_end_point() );
+                        const auto zone_local_start_point = abs_to_bub( zone.get_start_point() );
+                        const auto zone_local_end_point = abs_to_bub( zone.get_end_point() );
                         // local position of the zone center, used to calculate the u.view_offset,
                         // could center the screen to the position it represents
-                        auto view_center = m.abs_to_bub( zone.get_center_point() );
+                        auto view_center = abs_to_bub( zone.get_center_point() );
                         const look_around_result result_local = look_around( false, view_center,
                                                                 zone_local_start_point, false, false,
                                                                 false, true, zone_local_end_point );
                         if( result_local.position ) {
-                            const auto new_start_point = m.bub_to_abs( *result_local.position );
+                            const auto new_start_point = bub_to_abs( *result_local.position );
                             if( new_start_point == zone.get_start_point() ) {
                                 break; // Nothing changed, don't save
                             }
@@ -9388,7 +10176,7 @@ void game::pre_print_all_tile_info( const tripoint_bub_ms &lp, const catacurses:
     // get global area info according to look_around caret position
     // TODO: fix point types
     const oter_id &cur_ter_m = get_overmapbuffer( current_dimension_id_ ).ter( tripoint_abs_omt(
-                                   project_to<coords::omt>( m.bub_to_abs( lp ) ) ) );
+                                   project_to<coords::omt>( bub_to_abs( lp ) ) ) );
     // we only need the area name and then pass it to print_all_tile_info() function below
     const std::string area_name = cur_ter_m->get_name();
     print_all_tile_info( lp, w_info, area_name, 1, first_line, last_line, cache );
@@ -9404,29 +10192,9 @@ std::optional<tripoint_bub_ms> game::look_around( look_around_mode mode )
 
 look_around_result game::look_around( bool show_window, tripoint_bub_ms &center,
                                       const tripoint_bub_ms &start_point, bool has_first_point, bool select_zone, bool peeking,
-                                      bool is_moving_zone, const tripoint_bub_ms &end_point, look_around_mode mode )
+                                      bool is_moving_zone, const tripoint_bub_ms &end_point, look_around_mode /*mode*/ )
 {
     bVMonsterLookFire = false;
-
-    auto zlSwitch = [&]<typename T>( T normal, T m2d, T m3d ) {
-        switch( mode ) {
-            default:
-            case LA_MODE_DEFAULT:
-                return normal;
-            case LA_MODE_2D:
-                return m2d;
-            case LA_MODE_3D:
-                return m3d;
-        };
-    };
-
-    // TODO: Make this `true`
-    const bool allow_zlev_move = zlSwitch(
-                                     m.has_zlevels() && get_option<bool>( "FOV_3D" ),
-                                     false,
-                                     true
-                                 );
-
     temp_exit_fullscreen();
 
     auto lp = is_moving_zone ? tripoint_bub_ms( ( start_point.raw() + end_point.raw() ) / 2 ) :
@@ -9525,10 +10293,6 @@ look_around_result game::look_around( bool show_window, tripoint_bub_ms &center,
 #endif // TILES
 
     const int old_levz = get_levz();
-    const int min_levz = zlSwitch( std::max( old_levz - fov_3d_z_range, -OVERMAP_DEPTH ),
-                                   old_levz,        -OVERMAP_DEPTH );
-    const int max_levz = zlSwitch( std::min( old_levz + fov_3d_z_range, OVERMAP_HEIGHT ), old_levz,
-                                   OVERMAP_HEIGHT );
 
     m.update_visibility_cache( old_levz );
     const visibility_variables &cache = m.get_visibility_variables_cache();
@@ -9656,27 +10420,22 @@ look_around_result game::look_around( bool show_window, tripoint_bub_ms &center,
         } else if( action == "toggle_zone_overlay" ) {
             g->show_zone_overlay = !g->show_zone_overlay;
         } else if( action == "LEVEL_UP" || action == "LEVEL_DOWN" ) {
-            if( !allow_zlev_move ) {
-                continue;
-            }
 
             const int dz = ( action == "LEVEL_UP" ? 1 : -1 );
-            lz = clamp( lz + dz, min_levz, max_levz );
-            center.z() = clamp( center.z() + dz, min_levz, max_levz );
+            lz = clamp( lz + dz, -OVERMAP_DEPTH, OVERMAP_HEIGHT );
+            center.z() = clamp( center.z() + dz, -OVERMAP_DEPTH, OVERMAP_HEIGHT );
 
             add_msg( m_debug, "levx: %d, levy: %d, levz: %d", get_levx(), get_levy(), center.z() );
             u.view_offset.z() = center.z() - u.bub_pos().z();
             m.invalidate_map_cache( center.z() );
         } else if( action == "TRAVEL_TO" ) {
-            if( !u.sees( lp ) ) {
-                add_msg( _( "You can't see that destination." ) );
+            if( !avatar_knows_travel_destination( u, lp ) ) {
+                add_msg( _( "You don't know that destination." ) );
                 continue;
             }
 
-            auto route = m.route( u.bub_pos(), lp, u.get_legacy_pathfinding_settings(),
-                                  u.get_legacy_path_avoid() );
-            if( route.size() > 1 ) {
-                route.pop_back();
+            const auto route = route_next_to( u, lp );
+            if( !route.empty() ) {
                 u.set_destination( route );
             } else {
                 add_msg( m_info, _( "You can't travel there." ) );
@@ -9769,7 +10528,7 @@ look_around_result game::look_around( bool show_window, tripoint_bub_ms &center,
     } while( action != "QUIT" && action != "CONFIRM" && action != "SELECT" && action != "TRAVEL_TO" &&
              action != "throw_blind" );
 
-    if( m.has_zlevels() && center.z() != old_levz ) {
+    if( center.z() != old_levz ) {
         m.invalidate_map_cache( old_levz );
         m.build_map_cache( old_levz );
         u.view_offset.z() = 0;
@@ -9809,11 +10568,10 @@ std::vector<map_item_stack> game::find_nearby_items( int iRadius )
         return ret;
     }
 
-    int range = fov_3d ? ( fov_3d_z_range * 2 ) + 1 : 1;
-    int center_z = u.bub_pos().z();
-
-    for( int i = 1; i <= range; i++ ) {
-        int z = i % 2 ? center_z - i / 2 : center_z + i / 2;
+    const auto process_z = [&]( const int z ) {
+        if( z < -OVERMAP_DEPTH || z > OVERMAP_HEIGHT ) {
+            return;
+        }
         for( auto &points_p_it : closest_points_first<tripoint_bub_ms>( {u.bub_pos().xy(), z}, iRadius ) ) {
             if( points_p_it.y() >= u.bub_pos().y() - iRadius && points_p_it.y() <= u.bub_pos().y() + iRadius &&
                 u.sees( points_p_it ) &&
@@ -9831,6 +10589,14 @@ std::vector<map_item_stack> game::find_nearby_items( int iRadius )
                     }
                 }
             }
+        }
+    };
+
+    const int center_z = u.bub_pos().z();
+    for( int dz = 0; dz <= OVERMAP_HEIGHT + OVERMAP_DEPTH; ++dz ) {
+        process_z( center_z - dz );
+        if( dz != 0 ) {
+            process_z( center_z + dz );
         }
     }
 
@@ -9988,6 +10754,25 @@ void game::zoom_in_overmap()
 #endif
 }
 
+auto game::reapply_overmap_zoom() -> void
+{
+#if defined(TILES)
+    // a failed in-game tileset reload can leave a context with no tileset loaded
+    if( use_tiles && use_tiles_overmap && overmap_tilecontext &&
+        overmap_tilecontext->current_tileset() ) {
+        overmap_tilecontext->set_draw_scale( overmap_tileset_zoom );
+    }
+#endif
+}
+
+auto game::reset_overmap_zoom() -> void
+{
+#if defined(TILES)
+    overmap_tileset_zoom = DEFAULT_TILESET_ZOOM;
+    reapply_overmap_zoom();
+#endif
+}
+
 void game::reset_zoom()
 {
 #if defined(TILES)
@@ -10006,6 +10791,16 @@ void game::set_zoom( const float level )
 #else
     static_cast<void>( level );
 #endif // TILES
+}
+
+auto game::reapply_zoom() -> void
+{
+#if defined(TILES)
+    // rescale unconditionally: a shared overmap context may have changed the scale behind our back
+    if( use_tiles && tilecontext ) {
+        rescale_tileset( tileset_zoom );
+    }
+#endif
 }
 
 float game::get_zoom() const
@@ -10207,31 +11002,6 @@ static auto find_visible_vehicles( avatar &viewer, map &here, int radius ) -> ve
     return vehicles;
 }
 
-static auto vehicle_damage_summary( const vehicle &veh ) -> std::pair<std::string, nc_color>
-{
-    const vehicle_part_range vpr = veh.get_all_parts();
-    const int total_damage = std::accumulate( vpr.begin(), vpr.end(), 0,
-    []( int lhs, const vpart_reference & rhs ) {
-        return lhs + std::max( rhs.part().damage(), 0 );
-    } );
-    const int total_max = std::accumulate( vpr.begin(), vpr.end(), 0,
-    []( int lhs, const vpart_reference & rhs ) {
-        return lhs + rhs.part().max_damage();
-    } );
-    const int pct = total_max ? 100 * total_damage / total_max : 0;
-
-    if( pct < 5 ) {
-        return { _( "like new" ), c_light_green };
-    } else if( pct < 33 ) {
-        return { _( "dented" ), c_yellow };
-    } else if( pct < 66 ) {
-        return { _( "battered" ), c_magenta };
-    } else if( pct < 100 ) {
-        return { _( "wrecked" ), c_red };
-    }
-    return { _( "destroyed" ), c_dark_gray };
-}
-
 static auto list_vehicles( const vehicle_list_t &vehicle_list ) -> vehicle_menu_ret
 {
     avatar &viewer = get_avatar();
@@ -10358,7 +11128,7 @@ static auto list_vehicles( const vehicle_list_t &vehicle_list ) -> vehicle_menu_
                                                 _( "This vehicle does not have enough wheels." );
                 const int info_width = getmaxx( w_vehicle_info );
                 const bool is_boat = !cur_vehicle->floating.empty();
-                const auto [status_text, status_color] = vehicle_damage_summary( *cur_vehicle );
+                const auto [status_text, status_color] = cur_vehicle->vehicle_damage_summary();
                 units::volume total_cargo = 0_ml;
                 units::volume free_cargo = 0_ml;
                 for( const vpart_reference &vp : cur_vehicle->get_any_parts( "CARGO" ) ) {
@@ -10576,7 +11346,10 @@ void game::list_items_monsters()
     }
 
     if( ret == game::vmenu_ret::FIRE ) {
-        avatar_action::fire_wielded_weapon( u );
+        // last_target holds the creature picked in list_monsters
+        const auto picked = u.last_target.lock();
+        avatar_action::fire_wielded_weapon( u, picked ? std::optional( picked->bub_pos() ) :
+                                            std::nullopt );
     }
     reenter_fullscreen();
 }
@@ -10735,7 +11508,7 @@ game::vmenu_ret game::list_items( const std::vector<map_item_stack> &item_list )
                 if( iter->vIG.size() > 1 ) {
                     sText += string_format( "[%d/%d] (%d) ", iThisPage + 1, iter->vIG.size(), iter->totalcount );
                 }
-                sText += iter->example->tname();
+                sText += iter->vIG[iThisPage].example->tname();
                 if( iter->vIG[iThisPage].count > 1 ) {
                     sText += string_format( "[%d]", iter->vIG[iThisPage].count );
                 }
@@ -10779,9 +11552,9 @@ game::vmenu_ret game::list_items( const std::vector<map_item_stack> &item_list )
             werase( w_item_info );
 
             if( iItemNum > 0 && activeItem ) {
-                const item &loc = *activeItem->example;
-                temperature_flag temperature = rot::temperature_flag_for_location( m, loc );
-                std::vector<iteminfo> this_item = activeItem->example->info( temperature );
+                const item &loc = *activeItem->vIG[page_num].example;
+                temperature_flag temperature = rot::temp::for_location( m, loc );
+                std::vector<iteminfo> this_item = loc.info( temperature );
                 std::vector<iteminfo> item_info_dummy;
 
                 item_info_data dummy( "", "", this_item, item_info_dummy, iScrollPos );
@@ -10800,8 +11573,9 @@ game::vmenu_ret game::list_items( const std::vector<map_item_stack> &item_list )
         if( iItemNum > 0 && activeItem ) {
             // print info window title: < item name >
             mvwprintw( w_item_info, point( 2, 0 ), "< " );
-            trim_and_print( w_item_info, point( 4, 0 ), width - 8, activeItem->example->color_in_inventory(),
-                            activeItem->example->display_name() );
+            const item &active_example = *activeItem->vIG[page_num].example;
+            trim_and_print( w_item_info, point( 4, 0 ), width - 8, active_example.color_in_inventory(),
+                            active_example.display_name() );
             wprintw( w_item_info, " >" );
             // move the cursor to the selected item (for screen readers)
             ui.set_cursor( w_items, point( 1, iActive - iStartPos ) );
@@ -10849,10 +11623,10 @@ game::vmenu_ret game::list_items( const std::vector<map_item_stack> &item_list )
             addcategory = !sort_radius;
         } else if( action == "EXAMINE" && !filtered_items.empty() && activeItem ) {
             std::vector<iteminfo> dummy;
-            const item *example_item = activeItem->example;
+            const item *example_item = activeItem->vIG[page_num].example;
             // TODO: const_item_location
             const item &loc = *example_item;
-            temperature_flag temperature = rot::temperature_flag_for_location( m, loc );
+            temperature_flag temperature = rot::temp::for_location( m, loc );
             std::vector<iteminfo> this_item = example_item->info( temperature );
 
             item_info_data info_data( example_item->tname(), example_item->type_name(), this_item, dummy );
@@ -10908,13 +11682,12 @@ game::vmenu_ret game::list_items( const std::vector<map_item_stack> &item_list )
             mSortCategory.clear();
             refilter = true;
         } else if( action == "TRAVEL_TO" && activeItem ) {
-            if( !u.sees( u.bub_pos() + active_pos ) ) {
-                add_msg( _( "You can't see that destination." ) );
+            if( !avatar_knows_travel_destination( u, u.bub_pos() + active_pos ) ) {
+                add_msg( _( "You don't know that destination." ) );
+                continue;
             }
-            auto route = m.route( u.bub_pos(), u.bub_pos() + active_pos, u.get_legacy_pathfinding_settings(),
-                                  u.get_legacy_path_avoid() );
-            if( route.size() > 1 ) {
-                route.pop_back();
+            const auto route = route_next_to( u, u.bub_pos() + active_pos );
+            if( !route.empty() ) {
                 u.set_destination( route );
                 recalc_unread = highlight_unread_items;
                 break;
@@ -11503,12 +12276,14 @@ static void butcher_submenu( const std::vector<item *> &corpses, int corpse = -1
     avatar &you = get_avatar();
     const inventory &inv = you.crafting_inventory();
 
-    const int factor = inv.max_quality( quality_id( "BUTCHER" ) );
+    const int factor = std::max( you.max_quality( quality_id( "BUTCHER" ) ),
+                                 inv.max_quality( quality_id( "BUTCHER" ) ) );
     const std::string msg_inv = factor > INT_MIN
                                 ? string_format( _( "Your best tool has <color_cyan>%d butchering</color>." ), factor )
                                 :  _( "You have no butchering tool." );
 
-    const int factor_diss = inv.max_quality( quality_id( "CUT_FINE" ) );
+    const int factor_diss = std::max( you.max_quality( quality_id( "CUT_FINE" ) ),
+                                      inv.max_quality( quality_id( "CUT_FINE" ) ) );
     const std::string msg_inv_diss = factor_diss > INT_MIN
                                      ? string_format( _( "Your best tool has <color_cyan>%d fine cutting</color>." ), factor_diss )
                                      :  _( "You have no fine cutting tool." );
@@ -12010,6 +12785,13 @@ bool game::is_dangerous_tile( const tripoint_bub_ms &dest_loc ) const
 
 bool game::prompt_dangerous_tile( const tripoint_bub_ms &dest_loc ) const
 {
+    return prompt_dangerous_tile( dest_loc, _( "Really step into %s?" ), true );
+}
+
+bool game::prompt_dangerous_tile( const tripoint_bub_ms &dest_loc,
+                                  std::string_view query_message,
+                                  const bool allow_ledge_examine ) const
+{
     static const iexamine_function ledge_examine = iexamine_function_from_string( "ledge" );
     std::vector<std::string> harmful_stuff = get_dangerous_tile( dest_loc );
 
@@ -12017,8 +12799,9 @@ bool game::prompt_dangerous_tile( const tripoint_bub_ms &dest_loc ) const
         return true;
     }
 
-    if( !( harmful_stuff.size() == 1 && m.tr_at( dest_loc ).loadid == tr_ledge ) ) {
-        return query_yn( _( "Really step into %s?" ), enumerate_as_string( harmful_stuff ) ) ;
+    if( !allow_ledge_examine ||
+        !( harmful_stuff.size() == 1 && m.tr_at( dest_loc ).loadid == tr_ledge ) ) {
+        return query_yn( query_message.data(), enumerate_as_string( harmful_stuff ) );
     }
 
     if( !u.is_mounted() ) {
@@ -12030,8 +12813,8 @@ bool game::prompt_dangerous_tile( const tripoint_bub_ms &dest_loc ) const
     } else {
         auto crit = u.mounted_creature.get();
         if( crit->has_flag( MF_MOUNTABLE_LEDGE ) ) {
-            return query_yn( _( "Really step into %s?" ),
-                             enumerate_as_string( harmful_stuff ) ) ; // mount can climb down ledges
+            return query_yn( query_message.data(),
+                             enumerate_as_string( harmful_stuff ) ); // mount can climb down ledges
         }
     }
 
@@ -12053,18 +12836,22 @@ std::vector<std::string> game::get_dangerous_tile( const tripoint_bub_ms &dest_l
     }
 
     const trap &tr = m.tr_at( dest_loc );
+    const auto regular_pit_move = pit_trap_helpers::is_regular_pit_destination_from_pit( m.tr_at(
+                                      u.bub_pos() ),
+                                  tr );
     if( !u.is_blind() || u.clairvoyance() < 1 || tr.can_see( dest_loc, u ) ) {
         const bool boardable = static_cast<bool>( m.veh_at( dest_loc ).part_with_feature( "BOARDABLE",
                                true ) );
         // HACK: Hack for now, later ledge should stop being a trap
         // Note: in non-z-level mode, ledges obey different rules and so should be handled as regular traps
-        if( tr.loadid == tr_ledge && m.has_zlevels() ) {
+        if( tr.loadid == tr_ledge ) {
             if( !character_funcs::can_fly( get_avatar() ) ) {
                 if( !boardable ) {
                     harmful_stuff.emplace_back( tr.name() );
                 }
             }
-        } else if( tr.can_see( dest_loc, u ) && !tr.is_benign() && !boardable ) {
+        } else if( tr.can_see( dest_loc, u ) && !tr.is_benign() && !boardable &&
+                   !regular_pit_move ) {
             harmful_stuff.emplace_back( tr.name() );
         }
 
@@ -12095,6 +12882,7 @@ std::vector<std::string> game::get_dangerous_tile( const tripoint_bub_ms &dest_l
 
 bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
 {
+    ZoneScopedN( "walk_move" );
     if( m.has_flag_ter( TFLAG_SMALL_PASSAGE, dest_loc ) ) {
         if( u.get_size() > creature_size::medium ) {
             add_msg( m_warning, _( "You can't fit there." ) );
@@ -12194,6 +12982,20 @@ bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
         grabbed_vehicle = nullptr;
     }
 
+    Creature *const dragged_creature = avatar_grabbed_creature();
+    if( dragged_creature != nullptr ) {
+        if( dest_loc.z() != u.bub_pos().z() ) {
+            add_msg( m_warning, _( "You let go of %s." ), dragged_creature->disp_name() );
+            dragged_creature->remove_effect( effect_grabbed );
+            u.remove_effect( effect_grabbing );
+        } else if( !can_drag_grabbed_creature( u, *dragged_creature ) ) {
+            add_msg( m_warning, _( "You struggle to drag %s, but can't move them." ),
+                     dragged_creature->disp_name() );
+            u.moves -= 100;
+            return false;
+        }
+    }
+
     if( ( m.impassable( dest_loc ) && !character_funcs::can_noclip( u ) ) && !pushing &&
         !shifting_furniture ) {
         if( vp_there && u.mounted_creature && u.mounted_creature->has_flag( MF_RIDEABLE_MECH ) &&
@@ -12223,41 +13025,44 @@ bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
     }
     u.set_underwater( false );
 
-    const auto hook_results = cata::run_hooks(
-                                  "on_player_try_move",
-    [ &, this]( sol::table & params ) {
-        params["player"] = &u;
-        params["from"] = cata::detail::lua_coords::to_lua( u.bub_pos() );
-        params["to"] = cata::detail::lua_coords::to_lua( dest_loc );
-        params["movement_mode"] = u.get_movement_mode();
-        params["via_ramp"] = via_ramp;
-        if( u.is_mounted() ) {
-            params["mounted"] = true;
-            params["mount"] = u.mounted_creature.get();
-        } else {
-            params["mounted"] = false;
-        }
-    } );
+    {
+        ZoneScopedN( "walk_move_try_move_hooks" );
+        const auto hook_results = cata::run_hooks(
+                                      "on_player_try_move",
+        [ &, this]( sol::table & params ) {
+            params["player"] = &u;
+            params["from"] = cata::detail::lua_coords::to_lua( u.bub_pos() );
+            params["to"] = cata::detail::lua_coords::to_lua( dest_loc );
+            params["movement_mode"] = u.get_movement_mode();
+            params["via_ramp"] = via_ramp;
+            if( u.is_mounted() ) {
+                params["mounted"] = true;
+                params["mount"] = u.mounted_creature.get();
+            } else {
+                params["mounted"] = false;
+            }
+        } );
 
-    const auto char_hook_results = cata::run_hooks(
-                                       "on_character_try_move",
-    [ &, this]( sol::table & params ) {
-        params["char"] = static_cast<Character *>( &u );
-        params["from"] = cata::detail::lua_coords::to_lua( u.bub_pos() );
-        params["to"] = cata::detail::lua_coords::to_lua( dest_loc );
-        params["movement_mode"] = u.get_movement_mode();
-        params["via_ramp"] = via_ramp;
-        if( u.is_mounted() ) {
-            params["mounted"] = true;
-            params["mount"] = u.mounted_creature.get();
-        } else {
-            params["mounted"] = false;
-        }
-    } );
+        const auto char_hook_results = cata::run_hooks(
+                                           "on_character_try_move",
+        [ &, this]( sol::table & params ) {
+            params["char"] = static_cast<Character *>( &u );
+            params["from"] = cata::detail::lua_coords::to_lua( u.bub_pos() );
+            params["to"] = cata::detail::lua_coords::to_lua( dest_loc );
+            params["movement_mode"] = u.get_movement_mode();
+            params["via_ramp"] = via_ramp;
+            if( u.is_mounted() ) {
+                params["mounted"] = true;
+                params["mount"] = u.mounted_creature.get();
+            } else {
+                params["mounted"] = false;
+            }
+        } );
 
-    if( !hook_results.get_or( "allowed", true ) ||
-        !char_hook_results.get_or( "allowed", true ) ) {
-        return false;
+        if( !hook_results.get_or( "allowed", true ) ||
+            !char_hook_results.get_or( "allowed", true ) ) {
+            return false;
+        }
     }
 
     if( !shifting_furniture && !pushing && is_dangerous_tile( dest_loc ) ) {
@@ -12414,19 +13219,33 @@ bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
             u.mod_fatigue( 1 );
         }
     }
-    if( !u.has_artifact_with( AEP_STEALTH ) && !u.has_trait( trait_id( "DEBUG_SILENT" ) ) ) {
-        int volume = u.is_stealthy() ? 30 : 50;
-        volume *= u.mutation_value( "noise_modifier" );
-        if( volume > 0 ) {
-            if( u.is_wearing( itype_rm13_armor_on ) ) {
-                volume = 20;
-            } else if( u.has_bionic( bionic_id( "bio_ankles" ) ) ) {
-                volume = 70;
+    if( !u.has_artifact_with( AEP_STEALTH ) &&
+        !u.has_enchantment_flag( enchantment_flag_id( "SILENT" ) ) ) {
+        // Stealthy is generally from ninjitsu, but can be a couple of other things.
+        // Stealthy is effectively a free -12dB.
+        int volume = u.is_stealthy() ? 40 : 52;
+        // Used to be a multiplier on tile distance, this approximates that
+        double noisemod = u.mutation_value( "noise_modifier" );
+        if( noisemod < 1 ) {
+            // Just in case someone goes below 0...
+            if( noisemod == 0 ) {
+                volume = 0;
+            } else if( noisemod > 0 ) {
+                volume -= ( 3.0 / noisemod );
             }
+        } else {
+            volume += ( ( noisemod - 1 ) * 6.0 );
+        }
+        volume += u.bonus_from_enchantments( volume, enchantment_value_id( "NOISE" ) );
+        if( volume > 0 ) {
+            // +6dB is 2x the pressure, +8dB is perceived as 2x as loud. Ears a wierd.
             if( u.movement_mode_is( CMM_RUN ) ) {
-                volume += 10;
+                volume += 8;
             } else if( u.movement_mode_is( CMM_CROUCH ) ) {
-                volume -= 10;
+                volume -= 8;
+            } else if( u.movement_mode_is( CMM_PRONE ) ) {
+                // Diminishing returns, -12dB is still alot here though.
+                volume -= 12;
             }
             sound_event se;
             se.origin = dest_loc;
@@ -12438,24 +13257,24 @@ bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
                 auto mons = u.mounted_creature.get();
                 switch( mons->get_size() ) {
                     case creature_size::tiny:
-                        volume = 0; // No sound for the tinies
+                        volume = -12; // If you are somehow mounted on a tiny creature, -12dB
                         break;
                     case creature_size::small:
-                        volume -= 10;
+                        volume -= 6;
                         break;
                     case creature_size::medium:
                         break;
                     case creature_size::large:
-                        volume += 10;
+                        volume += 8;
                         break;
                     case creature_size::huge:
-                        volume += 20;
+                        volume += 16;
                         break;
                     default:
                         break;
                 }
                 if( mons->has_flag( MF_LOUDMOVES ) ) {
-                    volume += 10;
+                    volume += 12;
                 }
                 se.volume = volume;
                 se.description = mons->type->get_footsteps();
@@ -12477,7 +13296,7 @@ bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
         if( one_in( 20 ) && u.has_artifact_with( AEP_MOVEMENT_NOISE ) ) {
             sound_event se;
             se.origin = u.bub_pos();
-            se.volume = 80;
+            se.volume = 76;
             se.category = sounds::sound_t::movement;
             se.description = _( "a rattling sound." );
             se.movement_noise = true;
@@ -12501,10 +13320,18 @@ bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
     }
 
     auto oldpos = u.bub_pos();
-    const auto keep_grab = u.get_grab_type() == OBJECT_VEHICLE || allow_furniture_z_move;
-    auto submap_shift = place_player( dest_loc, keep_grab );
+    auto submap_shift = point_rel_sm::zero();
+    {
+        ZoneScopedN( "walk_move_place_player" );
+        submap_shift = place_player( dest_loc );
+    }
     auto ms_shift = project_to<coords::ms>( submap_shift );
     oldpos = oldpos - ms_shift;
+
+    if( dragged_creature != nullptr && dragged_creature->has_effect( effect_grabbed ) &&
+        dragged_creature->bub_pos() != oldpos && critter_at( oldpos ) == nullptr ) {
+        dragged_creature->setpos( oldpos );
+    }
 
     if( pulling && u.get_grab_type() == OBJECT_FURNITURE ) {
         const auto shifted_furn_pos = grabbed_furn_pos - ms_shift;
@@ -12520,13 +13347,20 @@ bool game::walk_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
         start_hauling( oldpos );
     }
 
-    on_move_effects();
+    {
+        ZoneScopedN( "walk_move_on_move_effects" );
+        on_move_effects();
+    }
 
     return true;
 }
 
-auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab ) -> point_rel_sm
+auto game::place_player( const tripoint_bub_ms &dest_loc ) -> point_rel_sm
 {
+    const auto regular_pit_move = pit_trap_helpers::is_regular_pit_destination_from_pit( m.tr_at(
+                                      u.bub_pos() ),
+                                  m.tr_at( dest_loc ) );
+    ZoneScopedN( "place_player" );
     const optional_vpart_position vp1 = m.veh_at( dest_loc );
     if( const std::optional<std::string> label = vp1.get_label() ) {
         add_msg( m_info, _( "Label here: %s" ), *label );
@@ -12558,7 +13392,7 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
             add_msg( m_bad, _( "You hurt your right foot on the %s!" ),
                      m.has_flag_ter( "ROUGH", dest_loc ) ? m.tername( dest_loc ) : m.furnname(
                          dest_loc ) );
-            u.deal_damage( nullptr, bodypart_id( "foot_l" ), damage_instance( DT_CUT, 1 ) );
+            u.deal_damage( nullptr, bodypart_id( "foot_r" ), damage_instance( DT_CUT, 1 ) );
         }
     }
     ///\EFFECT_DEX increases chance of avoiding cuts on sharp terrain
@@ -12571,12 +13405,16 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
             u.mounted_creature->apply_damage( nullptr, bodypart_id( "torso" ), rng( 1, 10 ) );
         } else {
             const bodypart_id bp = u.get_random_body_part();
+            const auto damaged_bp = bp->main_part.id();
             if( u.deal_damage( nullptr, bp, damage_instance( DT_CUT, rng( 1, 10 ) ) ).total_damage() > 0 ) {
                 //~ 1$s - bodypart name in accusative, 2$s is terrain name.
                 add_msg( m_bad, _( "You cut your %1$s on the %2$s!" ),
-                         body_part_name_accusative( bp->token ),
+                         body_part_name_accusative( damaged_bp ),
                          m.has_flag_ter( "SHARP", dest_loc ) ? m.tername( dest_loc ) : m.furnname(
                              dest_loc ) );
+                if( one_in( 2 ) && !u.is_immune_effect( effect_bleed ) ) {
+                    u.add_effect( effect_bleed, rng( 2_minutes, 5_minutes ), bp.id() );
+                }
             }
         }
     }
@@ -12647,60 +13485,44 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
     if( u.in_vehicle ) {
         m.unboard_vehicle( u.bub_pos() );
     }
-    // Move the player
-    // Start with z-level, to make it less likely that old functions (2D ones) freak out
-    if( m.has_zlevels() && dest_loc.z() != get_levz() ) {
-        vertical_shift( dest_loc.z(), keep_grab );
-    }
-
     if( u.is_hauling() && ( !m.can_put_items( dest_loc ) ||
                             m.has_flag( TFLAG_DEEP_WATER, dest_loc ) ||
                             vp1 ) ) {
         u.stop_hauling();
     }
+    const auto moved = u.bub_pos() != dest_loc;
+    const auto origin_before_setpos = m.get_abs_sub();
+    const tripoint_abs_ms abs_dest_loc = bub_to_abs( dest_loc );
     u.setpos( dest_loc );
-    m.invalidate_lightmap_caches();
+    m.invalidate_visibility_caches();
+    mon_info_cache_dirty = true;
     if( u.is_mounted() ) {
         monster *mon = u.mounted_creature.get();
-        mon->setpos( dest_loc );
+        mon->setpos( abs_dest_loc );
         mon->process_triggers();
         m.creature_in_field( *mon );
     }
-    point_rel_sm submap_shift = update_map( u );
-    // Important: don't use dest_loc after this line. `update_map` may have shifted the map
-    // and dest_loc was not adjusted and therefore is still in the un-shifted system and probably wrong.
-    // If you must use it you can calculate the position in the new, shifted system with
-    // adjusted_pos = ( old_pos.x - submap_shift.x * SEEX, old_pos.y - submap_shift.y * SEEY, old_pos.z )
+    const auto submap_shift = ( m.get_abs_sub() - origin_before_setpos );
 
     //Auto pulp or butcher and Auto foraging
     if( get_option<bool>( "AUTO_FEATURES" ) && mostseen == 0  && !u.is_mounted() ) {
+        ZoneScopedN( "place_player_auto_features" );
         static const direction adjacentDir[8] = { direction::NORTH, direction::NORTHEAST, direction::EAST, direction::SOUTHEAST, direction::SOUTH, direction::SOUTHWEST, direction::WEST, direction::NORTHWEST };
 
         const std::string forage_type = get_option<std::string>( "AUTO_FORAGING" );
         if( forage_type != "off" ) {
             const auto forage = [&]( const tripoint_bub_ms & pos ) {
-                const auto &xter_t = m.ter( pos ).obj().examine;
-                const auto &xfurn_t = m.furn( pos ).obj().examine;
-                const bool forage_everything = forage_type == "both";
-                const bool forage_bushes = forage_everything || forage_type == "bushes";
-                const bool forage_trees = forage_everything || forage_type == "trees";
-                const bool forage_flowers = forage_everything || forage_type == "flowers";
-                if( xter_t == &iexamine::none && xfurn_t == &iexamine::none ) {
-                    return;
-                } else if( ( forage_bushes && xter_t == &iexamine::shrub_marloss ) ||
-                           ( forage_bushes && xter_t == &iexamine::shrub_wildveggies ) ||
-                           ( forage_bushes && xter_t == &iexamine::harvest_ter_nectar ) ||
-                           ( forage_trees && xter_t == &iexamine::tree_marloss ) ||
-                           ( forage_trees && xter_t == &iexamine::harvest_ter ) ||
-                           ( forage_trees && xter_t == &iexamine::harvest_ter_nectar )
-                         ) {
-                    xter_t( u, pos );
-                } else if( ( ( forage_flowers && xfurn_t == &iexamine::harvest_furn ) ||
-                             ( forage_flowers && xfurn_t == &iexamine::harvest_furn_nectar ) ||
-                             ( forage_everything && xfurn_t == &iexamine::harvest_furn ) ||
-                             ( forage_everything && xfurn_t == &iexamine::harvest_furn_nectar )
-                           ) ) {
-                    xfurn_t( u, pos );
+                const auto &xter = m.ter( pos ).obj();
+                const auto &xfurn = m.furn( pos ).obj();
+                switch( pick_auto_forage_target( xter.forage_classes, xfurn.forage_classes, forage_type ) ) {
+                    case auto_forage_target::terrain:
+                        xter.examine( u, pos );
+                        break;
+                    case auto_forage_target::furniture:
+                        xfurn.examine( u, pos );
+                        break;
+                    case auto_forage_target::none:
+                        break;
                 }
             };
 
@@ -12729,7 +13551,7 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
                     if( maybe_corpse->is_corpse() && maybe_corpse->can_revive() &&
                         !maybe_corpse->get_mtype()->bloodType().obj().has_acid ) {
                         u.assign_activity( activity_id( "ACT_PULP" ), calendar::INDEFINITELY_LONG, 0 );
-                        u.activity->placement = m.bub_to_abs( pos );
+                        u.activity->placement = bub_to_abs( pos );
                         u.activity->auto_resume = true;
                         u.activity->str_values.emplace_back( "auto_pulp_no_acid" );
                         return;
@@ -12751,6 +13573,7 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
     if( !u.is_mounted() && get_option<bool>( "AUTO_PICKUP" ) && !u.is_hauling() &&
         ( !get_option<bool>( "AUTO_PICKUP_SAFEMODE" ) || mostseen == 0 ) &&
         ( m.has_items( u.bub_pos() ) || get_option<bool>( "AUTO_PICKUP_ADJACENT" ) ) ) {
+        ZoneScopedN( "place_player_autopickup" );
         pickup::pick_up( u.bub_pos(), -1 );
     }
 
@@ -12759,13 +13582,19 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
         m.board_vehicle( u.bub_pos(), &u );
     }
 
+    if( moved ) {
+        m.creature_in_field( u, /*movement_only=*/true );
+    }
+
     // Traps!
     // Try to detect.
     character_funcs::search_surroundings( u );
-    if( u.is_mounted() ) {
-        m.creature_on_trap( *u.mounted_creature );
-    } else {
-        m.creature_on_trap( u );
+    if( !regular_pit_move ) {
+        if( u.is_mounted() ) {
+            m.creature_on_trap( *u.mounted_creature );
+        } else {
+            m.creature_on_trap( u );
+        }
     }
     // Drench the player if swimmable
     if( m.has_flag( "SWIMMABLE", u.bub_pos() ) &&
@@ -12776,6 +13605,7 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
 
     // List items here
     if( !m.has_flag( "SEALED", u.bub_pos() ) ) {
+        ZoneScopedN( "place_player_list_items" );
         if( get_option<bool>( "NO_AUTO_PICKUP_ZONES_LIST_ITEMS" ) ||
             !check_zone( zone_type_id( "NO_AUTO_PICKUP" ), u.bub_pos() ) ) {
             if( u.is_blind() && !m.i_at( u.bub_pos() ).empty() && u.clairvoyance() < 1 ) {
@@ -12853,7 +13683,8 @@ auto game::place_player( const tripoint_bub_ms &dest_loc, const bool keep_grab )
     if( ( vp1.part_with_feature( "CONTROL_ANIMAL", true ) ||
           vp1.part_with_feature( "CONTROLS", true ) ) && u.in_vehicle && !u.is_mounted() ) {
         add_msg( _( "There are vehicle controls here." ) );
-        if( !u.has_trait( trait_id( "WAYFARER" ) ) ) {
+        if( !u.has_trait( trait_WAYFARER ) &&
+            ( !u.has_trait( trait_WAYFARER_SELF ) || vp1->vehicle().type == vproto_id( "none" ) ) ) {
             add_msg( m_info, _( "%s to drive." ), press_x( ACTION_CONTROL_VEHICLE ) );
         }
     } else if( vp1.part_with_feature( "CONTROLS", true ) && u.in_vehicle &&
@@ -12867,6 +13698,11 @@ void game::place_player_overmap( const tripoint_abs_omt &om_dest )
 {
     // if player is teleporting around, they don't bring their horse with them
     if( u.is_mounted() ) {
+        const auto &mount = *u.mounted_creature;
+        if( mount.has_flag( MF_RIDEABLE_MECH ) && !mount.type->mech_weapon.is_empty() &&
+            u.primary_weapon().typeId() == mount.type->mech_weapon ) {
+            u.remove_item( u.primary_weapon() );
+        }
         u.remove_effect( effect_riding );
         u.mounted_creature->remove_effect( effect_ridden );
         u.mounted_creature = nullptr;
@@ -12881,19 +13717,17 @@ void game::place_player_overmap( const tripoint_abs_omt &om_dest )
     }
 
     m.clear_vehicle_cache( );
-    const int minz = m.has_zlevels() ? -OVERMAP_DEPTH : get_levz();
-    const int maxz = m.has_zlevels() ? OVERMAP_HEIGHT : get_levz();
-    for( int z = minz; z <= maxz; z++ ) {
+    for( int z = -OVERMAP_DEPTH; z <= OVERMAP_HEIGHT; z++ ) {
         m.clear_vehicle_list( z );
     }
-    m.access_cache( get_levz() ).map_memory_seen_cache.reset();
+    m.set_memory_seen_cache_dirty( get_levz() );
     // offset because load_map expects the coordinates of the top left corner, but the
     // player will be centered in the middle of the map.
     // TODO: fix point types
     const tripoint_abs_sm map_sm_pos(
-        project_to<coords::sm>( om_dest ).raw() + point( -g_half_mapsize, -g_half_mapsize ) );
+        project_to<coords::sm>( om_dest ) + point( -g_half_mapsize, -g_half_mapsize ) );
     const tripoint_bub_ms player_pos( u.bub_pos().xy(), map_sm_pos.z() );
-    load_map( map_sm_pos );
+    load_map( map_sm_pos.xy() );
     // update weather now as it could be different on the new location
     get_weather().nextweather = calendar::turn;
     place_player( player_pos );
@@ -12905,17 +13739,17 @@ void game::place_player_overmap( const tripoint_abs_omt &om_dest )
 
 bool game::phasing_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
 {
-    if( dest_loc.z() != u.bub_pos().z() && !via_ramp ) {
+    if( dest_loc.z() != u.abs_pos().z() && !via_ramp ) {
         // No vertical phasing yet
         return false;
     }
 
     //probability travel through walls but not water
-    auto dest = dest_loc;
+    auto dest = bub_to_abs( dest_loc );
     // tile is impassable
     int tunneldist = 0;
-    const point d( sgn( dest.x() - u.bub_pos().x() ), sgn( dest.y() - u.bub_pos().y() ) );
-    while( m.impassable( dest ) ||
+    const point d( sgn( dest.x() - u.abs_pos().x() ), sgn( dest.y() - u.abs_pos().y() ) );
+    while( m.impassable( abs_to_bub( dest ) ) ||
            ( critter_at( dest ) != nullptr && tunneldist > 0 ) ) {
         //add 1 to tunnel distance for each impassable tile in the line
         tunneldist += 1;
@@ -12960,7 +13794,8 @@ bool game::phasing_move( const tripoint_bub_ms &dest_loc, const bool via_ramp )
         //tunneling costs 100 moves baseline, 50 per extra tile up to a cap of 500 moves
         u.moves -= ( 50 + ( tunneldist * 50 ) );
         u.setpos( dest );
-        m.invalidate_lightmap_caches();
+        m.invalidate_visibility_caches();
+        mon_info_cache_dirty = true;
 
         if( m.veh_at( u.bub_pos() ).part_with_feature( "BOARDABLE", true ) ) {
             m.board_vehicle( u.bub_pos(), &u );
@@ -12989,7 +13824,7 @@ struct furniture_move_effort {
 };
 
 struct furniture_move_effort_options {
-    const avatar &you;
+    const Character &mover;
     map &here;
     tripoint_bub_ms from;
     tripoint_bub_ms to;
@@ -13043,11 +13878,11 @@ static auto is_ramp_tile_or_mate( const map &here, const tripoint_bub_ms &pos ) 
            ( here.inbounds_z( below.z() ) && here.has_flag( TFLAG_RAMP_UP, below ) );
 }
 
-static auto furniture_drag_strength( const avatar &you ) -> int
+static auto furniture_drag_strength( const Character &mover ) -> int
 {
-    auto adjusted_str = you.get_str();
-    if( you.is_mounted() ) {
-        auto *mons = you.mounted_creature.get();
+    auto adjusted_str = mover.get_str();
+    if( mover.is_mounted() ) {
+        auto *mons = mover.mounted_creature.get();
         if( mons->has_flag( MF_RIDEABLE_MECH ) && mons->mech_str_addition() != 0 ) {
             adjusted_str = mons->mech_str_addition();
         }
@@ -13078,7 +13913,7 @@ static auto furniture_move_effort_for(
         str_req = multiply_ratio_round_up( str_req, 3, 2 );
     }
 
-    const auto adjusted_str = furniture_drag_strength( options.you );
+    const auto adjusted_str = furniture_drag_strength( options.mover );
     auto move_cost = str_req * 10;
     constexpr auto dresser_strength_anchor = 8;
     auto stamina_cost = multiply_ratio_round_up(
@@ -13145,27 +13980,19 @@ auto game::grabbed_furn_move( const tripoint_rel_ms &dp ) -> bool
         return false;
     }
 
-    const auto src_items = m.i_at( fpos ).size();
-    const auto dst_items = m.i_at( fdest ).size();
-
-    const auto only_liquid_items = std::all_of( m.i_at( fdest ).begin(), m.i_at( fdest ).end(),
+    auto dst_stack = m.i_at( fdest );
+    const auto dst_items = dst_stack.size();
+    const auto only_liquid_items = std::all_of( dst_stack.begin(), dst_stack.end(),
     [&]( const auto & liquid_item ) {
         return liquid_item->made_of( LIQUID );
     } );
-
-    const auto dst_item_ok = !m.has_flag( "NOITEM", fdest ) &&
-                             !m.has_flag( "SWIMMABLE", fdest ) &&
-                             !m.has_flag( "DESTROY_ITEM", fdest );
 
     const auto src_item_ok = m.furn( fpos ).obj().has_flag( "CONTAINER" ) ||
                              m.furn( fpos ).obj().has_flag( "FIRE_CONTAINER" ) ||
                              m.furn( fpos ).obj().has_flag( "SEALED" );
 
-    const auto fire_intensity = m.get_field_intensity( fpos, fd_fire );
-    auto fire_age = m.get_field_age( fpos, fd_fire );
-
     const auto effort = furniture_move_effort_for( {
-        .you = u,
+        .mover = u,
         .here = m,
         .from = fpos,
         .to = fdest,
@@ -13230,47 +14057,11 @@ auto game::grabbed_furn_move( const tripoint_rel_ms &dp ) -> bool
 
     sounds::sound( se );
 
-    auto *atd = active_tiles::furn_at<active_tile_data>
-                ( tripoint_abs_ms( m.bub_to_abs( fpos ) ) );
-
-    // Swap furniture vars between tiles beforehand
-    // because the furn_set call will clear the vars
-    // when furniture is set to f_null
-    const auto dstVars = m.furn_vars( fdest );
-    const auto srcVars = m.furn_vars( fpos );
-    std::swap( *srcVars, *dstVars );
-
-    // Actually move the furniture.
-    // Ignore grab destroy checks
-    m.furn_set( fdest, m.furn( fpos ), atd ? atd->clone() : nullptr, true );
-    m.furn_set( fpos, f_null, nullptr, true );
-    u.clear_memorized_overlay( m.bub_to_abs( tripoint_bub_ms( fpos ) ) );
-
-    if( fire_intensity == 1 && !pulling_furniture ) {
-        m.remove_field( fpos, fd_fire );
-        m.set_field_intensity( fdest, fd_fire, fire_intensity );
-        m.set_field_age( fdest, fd_fire, fire_age );
-    }
-
-    // Is there is only liquids on the ground, remove them after moving furniture.
-    if( dst_items > 0 && only_liquid_items ) {
-        m.i_clear( fdest );
-    }
-
-    if( src_items > 0 ) { // Move the stuff inside.
-        if( dst_item_ok && src_item_ok ) {
-            // Assume contents of both cells are legal, so we can just swap contents.
-            auto temp = m.i_clear( fpos );
-            auto temp2 = m.i_clear( fdest );
-            for( auto &it : temp ) {
-                m.i_at( fdest ).insert( std::move( it ) );
-            }
-            for( auto &it : temp2 ) {
-                m.i_at( fpos ).insert( std::move( it ) );
-            }
-        } else {
-            add_msg( _( "Stuff spills from the %s!" ), furntype.name() );
-        }
+    if( !m.move_furn( fpos, fdest, {
+    .mover = &u,
+    .pulling = pulling_furniture,
+} ) ) {
+        return true;
     }
 
     if( shifting_furniture ) {
@@ -13391,48 +14182,58 @@ void game::resize_reality_bubble_to( int new_size )
     {
         auto out_of_range = std::ranges::stable_partition( active_npc,
         [&]( const shared_ptr_fast<npc> &n ) {
-            const auto npc_sm = project_to<coords::sm>( n->abs_pos() );
-            if( !m.has_zlevels() && npc_sm.z() != get_levz() ) {
-                return false;  // wrong z-level — evict
-            }
-            const auto diff = npc_sm - player_abs_sm;
+            const auto diff = project_to<coords::sm>( n->abs_pos() ) - player_abs_sm;
             return std::abs( diff.x() ) <= new_half && std::abs( diff.y() ) <= new_half;
         } );
-        std::ranges::for_each( out_of_range, []( const auto & n ) { n->on_unload(); } );
+        std::ranges::for_each( out_of_range, []( const auto & n ) {
+            n->get_mapbuffer().remove_active_npc( *n );
+            n->on_unload();
+        } );
         active_npc.erase( out_of_range.begin(), out_of_range.end() );
     }
 
-    // Release submap loader handles so load_map() recreates them with the new radius.
-    if( reality_bubble_handle_ != 0 ) {
-        submap_loader.release_load( reality_bubble_handle_ );
-        reality_bubble_handle_ = 0;
-    }
-    if( lazy_border_handle_ != 0 ) {
-        submap_loader.release_load( lazy_border_handle_ );
-        lazy_border_handle_ = 0;
-    }
+    // While a save is being read there is no live reality bubble and the player position is
+    // not known yet, so there is nothing to reload: the load brings the map in afterwards.
+    const auto reading_save = saving_blocked_by_failed_load && !m.has_active_load_region();
+
+    // Release submap loader requests so load_map() recreates them with the new bounds.
+    release_active_load_regions();
 
     // Update globals and rebuild the map grid.
-    // grid[] is cleared by resize(); submaps stay resident in the mapbuffer
+    // The non-owning submap cache is cleared by resize(); submaps stay resident in the mapbuffer
     // with their dirty flags intact and will be saved on normal eviction.
     init_bubble_config( new_size );
     m.resize( g_mapsize );
     reality_bubble_radius_ = g_half_mapsize;
 
-    // Compute the new top-left abs_sub so load_map centers on the player.
-    const auto new_abs_sub = tripoint_abs_sm(
-                                 player_abs_sm.x() - g_half_mapsize,
-                                 player_abs_sm.y() - g_half_mapsize,
-                                 player_abs_sm.z() );
+    const auto discard_bubble_sized_state = []() {
+        // Discard pathfinding objects sized for the old bubble.
+        Pathfinding::clear_pool();
+#if defined(TILES)
+        if( tilecontext ) {
+            tilecontext->reset_minimap();
+        }
+#endif
+    };
+    if( reading_save ) {
+        discard_bubble_sized_state();
+        return;
+    }
 
-    // Reload the map around the player; this fills grid[], recreates load handles,
+    // Compute the new top-left abs_sub so load_map centers on the player.
+    const auto new_abs_sub = player_abs_sm.xy() +
+                             point_rel_sm( -g_half_mapsize, -g_half_mapsize );
+    sounds::shift_sound_positions( project_to<coords::ms>( m.get_abs_sub() - new_abs_sub ) );
+
+    // Reload the map around the player; this fills the submap cache, recreates load requests,
     // rebuilds distribution_grid_tracker and fluid_grid.
     load_map( new_abs_sub, /*pump_events=*/false );
+    debug_assert_player_map_origin( "resize_reality_bubble_to" );
 
     // Adjust surviving monsters' local navigation state to the new coordinate origin.
     // Monster positions are absolute; only cached bubble-coordinate goals and paths
-    // need re-anchoring here. The tracker cache must be rebuilt after load_map()
-    // changes abs_sub, because monster::bub_pos() is derived from absolute position.
+    // need re-anchoring here. Tracker keys are absolute, but rebuilding after the
+    // bulk update keeps any stale edge-case entries normalized.
     if( grid_origin_delta_in_sm != 0 ) {
         for( monster &critter : all_monsters() ) {
             critter.shift( { grid_origin_delta_in_sm, grid_origin_delta_in_sm } );
@@ -13451,7 +14252,7 @@ void game::resize_reality_bubble_to( int new_size )
 
     // Flush the load/eviction diff immediately so the first boundary crossing
     // after resize doesn't stall on a bulk eviction of the old bubble's submaps.
-    // on_submap_unloaded is safe here: map::on_submap_unloaded guards grid[]
+    // on_submap_unloaded is safe here: map::on_submap_unloaded guards cache
     // writes behind contains_abs_sm(), so old out-of-bubble positions are
     // skipped and only vehicle/active-item tracking is cleaned up.
     submap_loader.update_lazy_border_focus( current_dimension_id_, u.abs_pos() );
@@ -13470,15 +14271,7 @@ void game::resize_reality_bubble_to( int new_size )
     m.invalidate_map_cache( get_levz() );
     m.build_map_cache( get_levz() );
 
-    // Discard pathfinding objects sized for the old bubble.
-    Pathfinding::clear_pool();
-
-
-#if defined(TILES)
-    if( tilecontext ) {
-        tilecontext->reset_minimap();
-    }
-#endif
+    discard_bubble_sized_state();
 }
 
 void game::resize_reality_bubble()
@@ -13640,6 +14433,9 @@ void game::fling_creature( Creature *c, const units::angle &dir, float flvel, bo
             pt.x() = c->bub_pos().x() + tdir.dx();
             pt.y() = c->bub_pos().y() + tdir.dy();
         }
+        if( !is_in_reality_bubble_bounds( pt ) ) {
+            break;
+        }
         float force = 0;
 
         if( m.obstructed_by_vehicle_rotation( prev_point, pt ) ) {
@@ -13660,11 +14456,7 @@ void game::fling_creature( Creature *c, const units::angle &dir, float flvel, bo
             force = std::min<float>( 1.5f * critter.type->hp, flvel );
             const int damage = rng( force, force * 2.0f ) / 6;
             c->impact( damage, pt );
-            // Multiply zed damage by 6 because no body parts
-            const int zed_damage = std::max( 0,
-                                             ( damage - critter.get_armor_bash( bodypart_id( "torso" ) ) ) * 6 );
-            // TODO: Pass the "flinger" here - it's not the flung critter that deals damage
-            critter.apply_damage( c, bodypart_id( "torso" ), zed_damage );
+            critter.impact( damage, pt );
             critter.check_dead_state();
             if( !critter.is_dead() ) {
                 thru = false;
@@ -13682,7 +14474,7 @@ void game::fling_creature( Creature *c, const units::angle &dir, float flvel, bo
             c->impact( damage, pt );
             if( m.is_bashable( pt ) ) {
                 // Only go through if we successfully make the tile passable
-                m.bash( pt, flvel );
+                m.bash( pt, fling_bash_damage( *c, flvel ) );
                 thru = m.passable( pt );
             } else {
                 thru = false;
@@ -13700,12 +14492,7 @@ void game::fling_creature( Creature *c, const units::angle &dir, float flvel, bo
                 if( p->in_vehicle ) {
                     m.unboard_vehicle( p->bub_pos() );
                 }
-                // If we're flinging the player around, make sure the map stays centered on them.
-                if( is_u ) {
-                    update_map( pt.x(), pt.y() );
-                } else {
-                    p->setpos( pt );
-                }
+                p->setpos( pt );
             } else if( !critter_at( pt ) ) {
                 // Dying monster doesn't always leave an empty tile (blob spawning etc.)
                 // Just don't setpos if it happens - next iteration will do so
@@ -13730,6 +14517,10 @@ void game::fling_creature( Creature *c, const units::angle &dir, float flvel, bo
         }
     }
 
+    if( can_recover_from_fling( *c ) ) {
+        return;
+    }
+
     // Fall down to the ground - always on the last reached tile
     if( !m.has_flag( "SWIMMABLE", c->bub_pos() ) ) {
         const trap_id trap_under_creature = m.tr_at( c->bub_pos() ).loadid;
@@ -13745,7 +14536,8 @@ void game::fling_creature( Creature *c, const units::angle &dir, float flvel, bo
             if( force > 0 ) {
                 int dmg = c->impact( force, c->bub_pos() );
                 // TODO: Make landing damage the floor
-                m.bash( c->bub_pos(), dmg / 4, false, false, false );
+                m.bash( c->bub_pos(), std::max( dmg / 4, fling_bash_damage( *c, flvel ) / 4 ), false,
+                        false, false );
             }
             // Always apply traps to creature i.e. bear traps, tele traps etc.
             m.creature_on_trap( *c, false );
@@ -13815,6 +14607,11 @@ static std::optional<tripoint_bub_ms> find_empty_spot_nearby( const tripoint_bub
 
 void game::vertical_move( int movez, bool force, bool peeking )
 {
+    if( u.is_auto_moving() && !check_safe_mode_allowed() ) {
+        u.clear_destination();
+        return;
+    }
+
     if( u.is_mounted() ) {
         auto mons = u.mounted_creature.get();
         if( mons->has_flag( MF_RIDEABLE_MECH ) ) {
@@ -13832,23 +14629,21 @@ void game::vertical_move( int movez, bool force, bool peeking )
     const bool can_noclip = character_funcs::can_noclip( get_avatar() );
     int move_cost = 100;
     tripoint_bub_ms stairs( u.bub_pos().x(), u.bub_pos().y(), u.bub_pos().z() + movez );
-    if( m.has_zlevels() && !force && movez == 1 && !m.has_flag( "GOES_UP", u.bub_pos() ) &&
+    if( !force && movez == 1 &&
+        !terrain_leads_to_zlevel( m, u.bub_pos(), movez ) &&
         !u.is_underwater() && !can_fly ) {
 
         // Climbing
         if( m.has_floor_or_support( stairs ) ) {
             add_msg( m_info, _( "You can't climb here - there's a ceiling above your head." ) );
-            // Don't prompt the player if they're already standing on stairs, they might've just hit the wrong key
-            if( !m.has_flag( "GOES_DOWN", u.bub_pos() ) ) {
-                suggest_auto_walk_to_stairs( u, m, "up" );
-            }
+            suggest_auto_walk_to_stairs( u, m, "up" );
             return;
         }
 
         std::vector<tripoint_bub_ms> pts;
         for( const auto &pt : m.points_in_radius( stairs, 1 ) ) {
             if( m.passable( pt ) &&
-                m.has_floor_or_support( pt ) ) {
+                m.has_floor( pt ) ) {
                 pts.push_back( pt );
             }
         }
@@ -13877,9 +14672,7 @@ void game::vertical_move( int movez, bool force, bool peeking )
 
             } else {
                 add_msg( m_info, _( "You can't climb here - you need walls and/or furniture to brace against." ) );
-                if( !m.has_flag( "GOES_DOWN", u.bub_pos() ) ) {
-                    suggest_auto_walk_to_stairs( u, m, "up" );
-                }
+                suggest_auto_walk_to_stairs( u, m, "up" );
             }
             return;
 
@@ -13888,9 +14681,7 @@ void game::vertical_move( int movez, bool force, bool peeking )
         if( pts.empty() ) {
             add_msg( m_info,
                      _( "You can't climb here - there is no terrain above you that would support your weight." ) );
-            if( !m.has_flag( "GOES_DOWN", u.bub_pos() ) ) {
-                suggest_auto_walk_to_stairs( u, m, "up" );
-            }
+            suggest_auto_walk_to_stairs( u, m, "up" );
             return;
         } else {
             // TODO: Make it an extended action
@@ -13905,7 +14696,7 @@ void game::vertical_move( int movez, bool force, bool peeking )
         }
     }
 
-    if( !climbing && !force && movez == 1 && !m.has_flag( "GOES_UP", u.bub_pos() ) &&
+    if( !climbing && !force && movez == 1 && !terrain_leads_to_zlevel( m, u.bub_pos(), movez ) &&
         !u.is_underwater() ) {
 
         const auto dest = u.bub_pos() + tripoint_above;
@@ -13915,6 +14706,9 @@ void game::vertical_move( int movez, bool force, bool peeking )
         const auto &mutations = get_avatar().get_mutations();
 
         if( !can_fly ) {
+            if( suggest_auto_walk_to_stairs( u, m, "up" ) ) {
+                return;
+            }
             add_msg( m_info, _( "You can't go up here!" ) );
             return;
         }
@@ -13927,8 +14721,13 @@ void game::vertical_move( int movez, bool force, bool peeking )
                         get_avatar().mutation_spend_resources( tid );
                     }
                 }
-                add_msg( m_info, _( "There is something above blocking your way." ) );
-                return;
+                if( dest.z() > OVERMAP_HEIGHT ) {
+                    add_msg( m_info, _( "It would be unsafe to try and ascend further." ) );
+                    return;
+                } else {
+                    add_msg( m_info, _( "There is something above blocking your way." ) );
+                    return;
+                }
             } else {
                 if( dest.z() > OVERMAP_HEIGHT ) {
                     add_msg( m_info, _( "Tried to move outside of zlevel world bounds." ) );
@@ -13948,7 +14747,7 @@ void game::vertical_move( int movez, bool force, bool peeking )
             // add flying flavor text here
         }
 
-    } else if( !force && movez == -1 && !m.has_flag( "GOES_DOWN", u.bub_pos() ) &&
+    } else if( !force && movez == -1 && !terrain_leads_to_zlevel( m, u.bub_pos(), movez ) &&
                !u.is_underwater() ) {
 
         const auto dest = u.bub_pos() + tripoint_below;
@@ -13958,19 +14757,19 @@ void game::vertical_move( int movez, bool force, bool peeking )
         const bool standing_on_air = here_terrain == t_open_air;
 
         if( !can_fly ) {
-            add_msg( m_info, _( "You can't go down here!" ) );
-            if( !m.has_flag( "GOES_UP", u.bub_pos() ) ) {
-                suggest_auto_walk_to_stairs( u, m, "down" );
+            if( suggest_auto_walk_to_stairs( u, m, "down" ) ) {
+                return;
             }
+            add_msg( m_info, _( "You can't go down here!" ) );
             return;
         }
 
         if( m.impassable( dest ) || !standing_on_air ) {
             if( !can_noclip ) {
-                add_msg( m_info, _( "You can't go down here!" ) );
-                if( !m.has_flag( "GOES_UP", u.bub_pos() ) ) {
-                    suggest_auto_walk_to_stairs( u, m, "down" );
+                if( suggest_auto_walk_to_stairs( u, m, "down" ) ) {
+                    return;
                 }
+                add_msg( m_info, _( "You can't go down here!" ) );
                 return;
             } else {
                 if( dest.z() < -OVERMAP_DEPTH ) {
@@ -13989,8 +14788,8 @@ void game::vertical_move( int movez, bool force, bool peeking )
         return;
     }
 
-    // Because get_levz takes z-value from the map, it will change when vertical_shift (m.has_zlevels() == true)
-    // is called or when the map is loaded on new z-level (== false).
+    // Because get_levz takes z-value from the map, it will change when vertical_shift
+    // is called or when the map is loaded on a new z-level.
     // This caches the z-level we start the movement on (current) and the level we're want to end.
     const int z_before = get_levz();
     const int z_after = get_levz() + movez;
@@ -14004,54 +14803,6 @@ void game::vertical_move( int movez, bool force, bool peeking )
     }
 
     // Check if there are monsters are using the stairs.
-    bool slippedpast = false;
-    if( !m.has_zlevels() && !coming_to_stairs.empty() && !force ) {
-        // TODO: Allow travel if zombie couldn't reach stairs, but spawn him when we go up.
-        add_msg( m_warning, _( "You try to use the stairs.  Suddenly you are blocked by a %s!" ),
-                 coming_to_stairs[0]->name() );
-        // Roll.
-        ///\EFFECT_DEX increases chance of moving past monsters on stairs
-
-        ///\EFFECT_DODGE increases chance of moving past monsters on stairs
-        int dexroll = dice( 6, u.dex_cur + u.get_skill_level( skill_dodge ) * 2 );
-        ///\EFFECT_STR increases chance of moving past monsters on stairs
-
-        ///\EFFECT_MELEE increases chance of moving past monsters on stairs
-        int strroll = dice( 3, u.str_cur + u.get_skill_level( skill_melee ) * 1.5 );
-        if( coming_to_stairs.size() > 4 ) {
-            add_msg( _( "The are a lot of them on the %s!" ), m.tername( u.bub_pos() ) );
-            dexroll /= 4;
-            strroll /= 2;
-        } else if( coming_to_stairs.size() > 1 ) {
-            add_msg( m_warning, _( "There's something else behind it!" ) );
-            dexroll /= 2;
-        }
-
-        if( dexroll < 14 || strroll < 12 ) {
-            update_stair_monsters();
-            u.moves -= 100;
-            return;
-        }
-
-        add_msg( _( "You manage to slip past!" ) );
-        slippedpast = true;
-        u.moves -= 100;
-    }
-
-    // Shift the map up or down
-
-    std::unique_ptr<map> tmp_map_ptr;
-    if( !m.has_zlevels() ) {
-        tmp_map_ptr = std::make_unique<map>();
-    }
-
-    map &maybetmp = m.has_zlevels() ? m : *( tmp_map_ptr );
-    if( m.has_zlevels() ) {
-        // We no longer need to shift the map here! What joy
-    } else {
-        maybetmp.load( tripoint_abs_sm( get_levx(), get_levy(), z_after ), false );
-    }
-
     bool swimming = false;
     bool surfacing = false;
     bool submerging = false;
@@ -14153,10 +14904,17 @@ void game::vertical_move( int movez, bool force, bool peeking )
     // Find the corresponding staircase
     bool rope_ladder = false;
     // TODO: Remove the stairfinding, make the mapgen gen aligned maps
-    const bool special_move = climbing || swimming || can_fly;
+    // Don't check can_fly here, flight was handled earlier and doing that would just embed you in a wall instead
+    const bool on_stairs =
+        m.has_flag( TFLAG_GOES_UP, u.bub_pos() ) ||
+        m.has_flag( TFLAG_GOES_DOWN, u.bub_pos() ) ||
+        m.has_flag( TFLAG_RAMP, u.bub_pos() ) ||
+        m.has_flag( TFLAG_RAMP_UP, u.bub_pos() ) ||
+        m.has_flag( TFLAG_RAMP_DOWN, u.bub_pos() );
+    const bool special_move = climbing || swimming || ( can_fly && !on_stairs );
 
     if( !force && !special_move ) {
-        const std::optional<tripoint_bub_ms> pnt = find_or_make_stairs( maybetmp, z_after, rope_ladder,
+        const std::optional<tripoint_bub_ms> pnt = find_or_make_stairs( m, z_after, rope_ladder,
                 peeking );
         if( !pnt ) {
             return;
@@ -14170,64 +14928,8 @@ void game::vertical_move( int movez, bool force, bool peeking )
     // Save all monsters that can reach the stairs, remove them from the tracker,
     // then despawn the remaining monsters. Because it's a vertical shift, all
     // monsters are out of the bounds of the map and will despawn.
-    shared_ptr_fast<monster> stored_mount;
-    if( u.is_mounted() && !m.has_zlevels() ) {
-        // Store a *copy* of the mount, so we can remove the original monster instance
-        // from the tracker before the map shifts.
-        // Map shifting would otherwise just despawn the mount and would later respawn it.
-        stored_mount = make_shared_fast<monster>( *u.mounted_creature );
-        critter_tracker->remove( *u.mounted_creature );
-    }
-    if( !m.has_zlevels() ) {
-        const auto to = u.bub_pos();
-        for( monster &critter : all_monsters() ) {
-            // if its a ladder instead of stairs - most zombies can't climb that.
-            // unless that have a special flag to allow them to do so.
-            if( ( m.has_flag( "DIFFICULT_Z", u.bub_pos() ) && !critter.climbs() ) ||
-                critter.has_effect( effect_ridden ) ||
-                critter.has_effect( effect_tied ) ) {
-                continue;
-            }
-            int turns = critter.turns_to_reach( to.xy() );
-            if( turns < 10 && coming_to_stairs.size() < 8 && critter.will_reach( to.xy() )
-                && !slippedpast ) {
-                critter.staircount = 10 + turns;
-                critter.on_unload();
-                coming_to_stairs.push_back( make_shared_fast<monster>( critter ) );
-                remove_zombie( critter );
-            }
-        }
-        auto mons = critter_tracker->find( g->u.bub_pos() );
-        if( mons != nullptr ) {
-            critter_tracker->remove( *mons );
-        }
-        shift_monsters( tripoint_rel_sm( 0, 0, movez ) );
-    }
-
     std::vector<shared_ptr_fast<npc>> npcs_to_bring;
     std::vector<monster *> monsters_following;
-    if( !m.has_zlevels() && std::abs( movez ) == 1 ) {
-        std::copy_if( active_npc.begin(), active_npc.end(), back_inserter( npcs_to_bring ),
-        [this]( const shared_ptr_fast<npc> &np ) {
-            return np->is_walking_with() && !np->is_mounted() && !np->in_sleep_state() &&
-                   rl_dist( np->bub_pos(), u.bub_pos() ) < 2;
-        } );
-    }
-
-    if( m.has_zlevels() && std::abs( movez ) == 1 ) {
-        bool ladder = m.has_flag( "DIFFICULT_Z", u.bub_pos() );
-        for( monster &critter : all_monsters() ) {
-            if( ladder && !critter.climbs() ) {
-                continue;
-            }
-            if( critter.attack_target() == &g->u || ( !critter.has_effect( effect_ridden ) &&
-                    critter.has_effect( effect_pet ) && critter.friendly == -1 &&
-                    !critter.has_effect( effect_tied ) ) ) {
-                monsters_following.push_back( &critter );
-            }
-        }
-    }
-
     if( u.is_mounted() ) {
         monster *crit = u.mounted_creature.get();
         if( crit->has_flag( MF_RIDEABLE_MECH ) ) {
@@ -14241,13 +14943,22 @@ void game::vertical_move( int movez, bool force, bool peeking )
             }
         }
     } else {
-        u.moves -= move_cost;
         // Risk of failing, simple stuff like ladders are exempt
         if( climbing && movez == 1 && m.climb_difficulty( u.bub_pos() ) > 1 ) {
-            if( g->slip_down() ) {
+            // Only check for and burn stamina on climbing that has a failure risk.
+            if( u.get_stamina() < move_cost * 3 ) {
+                add_msg( m_bad, _( "You are too exhausted to climb." ) );
                 return;
             }
+            if( g->slip_down() ) {
+                move_cost = std::max( 100, rng( 1, move_cost ) );
+                u.moves -= move_cost;
+                u.mod_stamina( -move_cost * 3 );
+                return;
+            }
+            u.mod_stamina( -move_cost * 3 );
         }
+        u.moves -= move_cost;
     }
     for( const auto &np : npcs_to_bring ) {
         if( np->in_vehicle ) {
@@ -14262,11 +14973,9 @@ void game::vertical_move( int movez, bool force, bool peeking )
     }
 
     const auto old_pos = g->u.bub_pos();
-    point_rel_sm submap_shift;
-    vertical_shift( z_after );
-    if( !force ) {
-        submap_shift = update_map( stairs.x(), stairs.y() );
-    }
+    const auto origin_before_setpos = m.get_abs_sub();
+    u.setpos( map_local_to_abs( m, stairs ) );
+    const auto submap_shift = ( m.get_abs_sub() - origin_before_setpos );
 
     // if an NPC or monster is on the stiars when player ascends/descends
     // they may end up merged on th esame tile, do some displacement to resolve that.
@@ -14278,14 +14987,14 @@ void game::vertical_move( int movez, bool force, bool peeking )
         bool player_displace = false;
         std::optional<tripoint_bub_ms> displace = find_empty_spot_nearby( u.bub_pos() );
         if( displace.has_value() ) {
-            npc *guy = g->critter_at<npc>( u.bub_pos(), true );
-            if( guy ) {
-                crit_name = guy->get_name();
-                auto old_pos = guy->bub_pos();
-                if( !guy->is_enemy() ) {
-                    guy->move_away_from( u.bub_pos(), true );
-                    if( old_pos != guy->bub_pos() ) {
-                        add_msg( _( "%s moves out of the way for you." ), guy->get_name() );
+            npc *npc_ = g->critter_at<npc>( u.bub_pos(), true );
+            if( npc_ ) {
+                crit_name = npc_->get_name();
+                auto old_pos = npc_->bub_pos();
+                if( !npc_->is_enemy() ) {
+                    npc_->move_away_from( u.bub_pos(), true );
+                    if( old_pos != npc_->bub_pos() ) {
+                        add_msg( _( "%s moves out of the way for you." ), npc_->get_name() );
                     }
                 } else {
                     player_displace = true;
@@ -14317,15 +15026,7 @@ void game::vertical_move( int movez, bool force, bool peeking )
 
     // Now that we know the player's destination position, we can move their mount as well
     if( u.is_mounted() ) {
-        if( stored_mount ) {
-            assert( !m.has_zlevels() );
-            stored_mount->spawn( g->u.bub_pos() );
-            if( critter_tracker->add( stored_mount ) ) {
-                u.mounted_creature = stored_mount;
-            }
-        } else {
-            u.mounted_creature->setpos( g->u.bub_pos() );
-        }
+        u.mounted_creature->setpos( g->u.abs_pos() );
     }
 
     if( !npcs_to_bring.empty() ) {
@@ -14374,12 +15075,6 @@ void game::vertical_move( int movez, bool force, bool peeking )
         m.ter_set( stairs, t_manhole );
     }
 
-    // Wouldn't work and may do strange things
-    if( u.is_hauling() && !m.has_zlevels() ) {
-        add_msg( _( "You cannot haul items here." ) );
-        u.stop_hauling();
-    }
-
     if( u.is_hauling() ) {
         const auto adjusted_pos = old_pos - project_to<coords::ms>( submap_shift );
         start_hauling( adjusted_pos );
@@ -14405,33 +15100,123 @@ const dimension_info *game::get_current_dimension_info() const
 
 std::string game::get_dimension_prefix() const
 {
-    return current_dimension_id_;
+    return current_dimension_id_.str();
 }
 
-void game::set_active_dimension_id( const std::string &dim_id )
+auto game::delete_dimension( const dimension_id &dim_id ) -> bool
+{
+    return delete_dimension( dim_id, true );
+}
+
+auto game::delete_dimension( const dimension_id &dim_id, const bool remove_zones ) -> bool
+{
+    if( dim_id.is_empty() || dim_id == current_dimension_id_ ) {
+        return false;
+    }
+
+    // Portals and scripts can still own requests for an inactive dimension.  Keep its buffers
+    // intact until those owners release their handles, including the loader's cached state.
+    if( std::ranges::contains( submap_loader.active_dimensions(), dim_id ) ) {
+        return false;
+    }
+
+    auto *active_world = get_active_world();
+    if( !active_world ) {
+        return false;
+    }
+
+    const auto is_loaded = loaded_dimensions_.contains( dim_id );
+    if( !is_loaded && !active_world->has_dimension_data( dim_id.str() ) ) {
+        return false;
+    }
+
+    if( active_world->is_save_tx_active() ) {
+        return false;
+    }
+
+    auto preserved_info = std::optional<dimension_info> {};
+    if( const auto it = loaded_dimensions_.find( dim_id ); it != loaded_dimensions_.end() ) {
+        preserved_info = it->second;
+    }
+    const auto was_kept = kept_pocket_dimension_id_ == dim_id;
+
+    // A reset or a new visit after a delete generates the dimension again. Overmap and map seeds
+    // include the reroll count, so that it generates with other results. Lazy map jobs read the
+    // count, so let them finish first. Count it before the save, so that the saved game has it.
+    submap_loader.drain_lazy_loads();
+    ++map_rerolls_;
+    // Save while the destination metadata is still intact.  If data deletion fails or the process
+    // stops during cleanup, the next load can still recover the dimension's generation settings.
+    if( !save( false ) ) {
+        return false;
+    }
+
+    submap_loader.drain_lazy_loads();
+    if( !active_world->delete_dimension_data( dim_id.str() ) ) {
+        return false;
+    }
+
+    if( auto tracker_it = grid_trackers_.find( dim_id ); tracker_it != grid_trackers_.end() ) {
+        submap_loader.remove_listener( tracker_it->second.get() );
+        grid_trackers_.erase( tracker_it );
+    }
+
+    // A Lua death hook can delete the attacker's dimension while the attack is on the stack.
+    if( auto *const buffer = MAPBUFFER_REGISTRY.find( dim_id ) ) {
+        critter_tracker->adopt_removed( buffer->creature_tracker() );
+    }
+    MAPBUFFER_REGISTRY.unload_dimension( dim_id );
+    unload_overmapbuffer_dimension( dim_id );
+
+    // Finalize a deletion only after its data and zones are gone.  Keep metadata on failure so
+    // cleanup can be retried.  A reset keeps both zones and metadata for re-entry.
+    if( remove_zones ) {
+        if( !zone_manager::get_manager().remove_dimension_zones( dim_id ) ) {
+            return false;
+        }
+        loaded_dimensions_.erase( dim_id );
+        if( was_kept ) {
+            kept_pocket_dimension_id_ = dimension_id();
+        }
+        if( !save( false ) ) {
+            if( preserved_info ) {
+                loaded_dimensions_[dim_id] = *preserved_info;
+            }
+            if( was_kept ) {
+                kept_pocket_dimension_id_ = dim_id;
+            }
+            return false;
+        }
+    }
+
+    return true;
+}
+
+auto game::reset_dimension( const dimension_id &dim_id ) -> bool { return delete_dimension( dim_id, false ); }
+
+auto game::set_active_dimension_id( const dimension_id &dim_id ) -> void
 {
     current_dimension_id_ = dim_id;
     g_active_dimension_id = dim_id;
+    rebind_critter_tracker();
 }
 
-void game::activate_dimension_state( const std::string &new_dim_id,
-                                     const std::string &old_dim_id )
+auto game::rebind_critter_tracker() -> void
+{
+    critter_tracker = &MAPBUFFER_REGISTRY.get( current_dimension_id_ ).creature_tracker();
+}
+
+auto game::activate_dimension_state( const dimension_id &new_dim_id,
+                                     const dimension_id &old_dim_id ) -> void
 {
     // Step 1: drain ALL in-flight background work before touching any shared state.
     // Workers capture dimension IDs by value at submission time, so it is safe to
     // drain while the global still names the old dimension.
     submap_loader.drain_lazy_loads();
 
-    // Step 2: release load handles — must happen before bind_dimension() (see caller
+    // Step 2: release load requests — must happen before bind_dimension() (see caller
     // comment at the bind_dimension() call site for the ordering rationale).
-    if( reality_bubble_handle_ != 0 ) {
-        submap_loader.release_load( reality_bubble_handle_ );
-        reality_bubble_handle_ = 0;
-    }
-    if( lazy_border_handle_ != 0 ) {
-        submap_loader.release_load( lazy_border_handle_ );
-        lazy_border_handle_ = 0;
-    }
+    release_active_load_regions();
 
     // Step 3: flush the stale desired set.  Asserts fully drained (lazy + presave).
     submap_loader.flush_prev_desired();
@@ -14447,12 +15232,20 @@ void game::activate_dimension_state( const std::string &new_dim_id,
     }
 }
 
-bool game::travel_to_dimension( const std::string &dim_id,
+auto game::travel_to_dimension( const dimension_id &dim_id,
                                 const world_type_id &world_type,
                                 const std::optional<pocket_dimension_data> &pd_info,
                                 const std::optional<tripoint_abs_sm> &load_pos,
-                                const std::function<void()> &pre_load_callback )
+                                const std::function<void()> &pre_load_callback ) -> bool
 {
+    auto *const active_world = get_active_world();
+    if( !active_world ) {
+        return false;
+    }
+    if( active_world->info->world_save_format == save_format::V1 ) {
+        popup( "Dimensions are currently disfunctional in v1 saves. Please migrate this save to v2 or dont use the feature." );
+        return false;
+    }
     // Flush any items pending deferred deletion before switching dimensions.
     // Without this, zombie item pointers in cata_arena can persist across the
     // dimension transition and cause use-after-free crashes when the new
@@ -14460,8 +15253,11 @@ bool game::travel_to_dimension( const std::string &dim_id,
     cleanup_arenas();
 
     if( dim_id == current_dimension_id_ ) {
-        add_msg( m_debug, "[DIM] Already in dimension '%s', no-op", dim_id );
+        add_msg( m_debug, "[DIM] Already in dimension '%s', no-op", dim_id.c_str() );
         return true;
+    }
+    if( active_world->is_save_tx_active() ) {
+        return false;
     }
 
     // Resolve effective world_type: use the passed value if valid; otherwise try
@@ -14473,13 +15269,27 @@ bool game::travel_to_dimension( const std::string &dim_id,
             effective_wt = it->second.world_type;
         }
     }
-    if( !effective_wt.is_valid() && !dim_id.empty() ) {
-        debugmsg( "travel_to_dimension: cannot resolve world_type for unknown dim '%s'", dim_id );
+    if( !effective_wt.is_valid() && !dim_id.is_empty() ) {
+        debugmsg( "travel_to_dimension: cannot resolve world_type for unknown dim '%s'",
+                  dim_id.c_str() );
         return false;
     }
 
     // For the overworld, effective_wt may still be null; guard all uses below.
     const struct world_type *target_type = effective_wt.is_valid() ? &effective_wt.obj() : nullptr;
+    auto effective_pd_info = pd_info;
+    if( !effective_pd_info ) {
+        if( auto it = loaded_dimensions_.find( dim_id ); it != loaded_dimensions_.end() ) {
+            effective_pd_info = it->second.pocket_info;
+        }
+    }
+    if( effective_pd_info && load_pos ) {
+        const auto target_pos = project_to<coords::ms>(
+                                    *load_pos + tripoint_rel_sm( g_half_mapsize, g_half_mapsize, 0 ) );
+        if( !effective_pd_info->bounds.contains( target_pos ) ) {
+            return false;
+        }
+    }
     map &here = get_map();
     avatar &player = get_avatar();
 
@@ -14489,8 +15299,8 @@ bool game::travel_to_dimension( const std::string &dim_id,
     // bounded pocket to avoid evicting when memory pressure calls for cleanup.
 
     // Snapshot the old dimension state before any mutation.
-    const std::string old_dim_id = here.get_bound_dimension();
-    const tripoint_abs_sm current_abs_sm( here.get_abs_sub() );
+    const auto old_dim_id = here.get_bound_dimension();
+    const auto current_abs_sm = player_reality_bubble_origin();
 
     {
         ZoneScopedN( "travel_unload" );
@@ -14502,29 +15312,25 @@ bool game::travel_to_dimension( const std::string &dim_id,
             here.unboard_vehicle( player.bub_pos() );
         }
 
-        world *active_world = get_active_world();
+        // Lazy load workers can load overmaps and submaps while they are saved.
+        submap_loader.drain_lazy_loads();
         try {
-            if( active_world ) {
-                active_world->start_save_tx();
-            }
+            active_world->start_save_tx();
             get_overmapbuffer( current_dimension_id_ ).save( current_dimension_id_ );
             MAPBUFFER_REGISTRY.get( old_dim_id ).save();
             if( !save_dimension_data() ) {
-                if( active_world ) {
-                    active_world->commit_save_tx();
-                }
+                active_world->rollback_save_tx();
                 return false;
             }
-            if( active_world ) {
-                active_world->commit_save_tx();
-            }
+            active_world->commit_save_tx();
         } catch( const std::exception &err ) {
+            active_world->rollback_save_tx();
             popup( _( "Failed to save map data: %s" ), err.what() );
             return false;
         }
     }
 
-    add_msg( m_debug, "[DIM] Saved dimension '%s' before leaving", old_dim_id );
+    add_msg( m_debug, "[DIM] Saved dimension '%s' before leaving", old_dim_id.c_str() );
 
     player.save_map_memory();
 
@@ -14536,16 +15342,16 @@ bool game::travel_to_dimension( const std::string &dim_id,
     // Update kept_pocket_dimension_id_: marks which bounded pocket to preserve
     // against memory-pressure eviction; cleared when entering a new pocket.
     {
-        const bool old_is_bounded = !old_dim_id.empty() &&
+        const bool old_is_bounded = !old_dim_id.is_empty() &&
                                     loaded_dimensions_.count( old_dim_id ) &&
                                     loaded_dimensions_.at( old_dim_id ).pocket_info.has_value();
-        if( old_is_bounded && !pd_info.has_value() ) {
+        if( old_is_bounded && !effective_pd_info.has_value() ) {
             // Exiting a bounded pocket → remember it.
             kept_pocket_dimension_id_ = old_dim_id;
-            add_msg( m_debug, "[DIM] Marking pocket '%s' as kept", old_dim_id );
-        } else if( pd_info.has_value() ) {
+            add_msg( m_debug, "[DIM] Marking pocket '%s' as kept", old_dim_id.c_str() );
+        } else if( effective_pd_info.has_value() ) {
             // Entering any pocket → forget the previous kept marker.
-            kept_pocket_dimension_id_.clear();
+            kept_pocket_dimension_id_ = dimension_id();
         }
     }
 
@@ -14577,14 +15383,13 @@ bool game::travel_to_dimension( const std::string &dim_id,
     // (set in activate_dimension_state()), so get_overmapbuffer(current_dimension_id_)
     // correctly targets the new dimension's buffer.
     get_overmapbuffer( current_dimension_id_ ).clear();
-    here.clear_grid();
 
     if( !loaded_dimensions_.count( dim_id ) ) {
         loaded_dimensions_[dim_id] = dimension_info{
-            .dimension_id        = dim_id,
+            .id                  = dim_id,
             .world_type          = effective_wt,
-            .display_name        = target_type ? target_type->name.translated() : dim_id,
-            .pocket_info         = pd_info
+            .display_name        = target_type ? target_type->name.translated() : dim_id.str(),
+            .pocket_info         = effective_pd_info
         };
     }
 
@@ -14603,11 +15408,11 @@ bool game::travel_to_dimension( const std::string &dim_id,
 
     // Clear stale bounds then install the new ones before load_map() so that
     // loadn() knows which submaps are out-of-bounds for bounded dimensions.
-    here.clear_pocket_info();
+    here.get_mapbuffer().clear_pocket_info();
     get_overmapbuffer( current_dimension_id_ ).clear_pocket_info();
-    if( pd_info ) {
-        here.set_pocket_info( *pd_info );
-        get_overmapbuffer( current_dimension_id_ ).set_pocket_info( *pd_info );
+    if( effective_pd_info ) {
+        here.get_mapbuffer().set_pocket_info( *effective_pd_info );
+        get_overmapbuffer( current_dimension_id_ ).set_pocket_info( *effective_pd_info );
     }
 
     // Invoke pre-load callback (e.g. place overmap specials) before loading submaps
@@ -14621,7 +15426,12 @@ bool game::travel_to_dimension( const std::string &dim_id,
         // Load at the destination position if provided; fall back to the old position.
         // Loading at the destination avoids a costly incremental map shift in update_map()
         // when the destination is far from the current position.
-        load_map( load_pos.value_or( current_abs_sm ), false );
+        const auto target_load_origin = load_pos.value_or( current_abs_sm );
+        const auto target_player_pos = project_to<coords::ms>(
+                                           target_load_origin + tripoint_rel_sm( g_half_mapsize, g_half_mapsize, 0 ) );
+        load_map( target_load_origin.xy(), false );
+        player.setpos( target_player_pos );
+        debug_assert_player_map_origin( "travel_to_dimension" );
 
         add_msg( m_debug, "[DIM] Loaded new dimension '%s' map", dim_id );
 
@@ -14629,14 +15439,12 @@ bool game::travel_to_dimension( const std::string &dim_id,
         player.load_map_memory();
 
         {
-            auto const zmin = here.has_zlevels() ? -OVERMAP_DEPTH : here.get_abs_sub().z();
-            auto const zmax = here.has_zlevels() ? OVERMAP_HEIGHT : here.get_abs_sub().z();
-            for( auto z = zmin; z <= zmax; z++ ) {
-                here.access_cache( z ).map_memory_seen_cache.reset();
+            for( const auto z : std::views::iota( -OVERMAP_DEPTH, OVERMAP_HEIGHT + 1 ) ) {
+                here.set_memory_seen_cache_dirty( z );
                 here.invalidate_map_cache( z );
             }
         }
-        here.build_map_cache( here.get_abs_sub().z() );
+        here.build_map_cache( target_player_pos.z() );
 
         load_npcs();
         here.spawn_monsters( true );
@@ -14692,14 +15500,23 @@ void game::start_hauling( const tripoint_bub_ms &pos )
 
 std::optional<tripoint_bub_ms> game::find_stairs( map &mp, const int z_after, bool peeking )
 {
-    const auto bub_pos = mp.abs_to_bub( u.abs_pos() );
+    const auto bub_pos = abs_to_map_local( mp, u.abs_pos() );
     const auto movez = tripoint_rel_ms( 0, 0, z_after - get_levz() );
     // If there are stairs on the same x and y as we currently are, use those
     if( movez.z() == -1 && mp.has_flag( TFLAG_GOES_UP, bub_pos + movez ) ) {
         return bub_pos + movez;
     }
+    if( movez.z() == -1 && mp.has_flag( TFLAG_RAMP_DOWN, bub_pos ) &&
+        mp.valid_move( bub_pos, bub_pos + movez, false, true, true ) ) {
+        return bub_pos + movez;
+    }
     if( movez.z() == 1 && mp.has_flag( TFLAG_GOES_DOWN, bub_pos + movez ) &&
         !mp.has_flag( TFLAG_DEEP_WATER, bub_pos + movez ) ) {
+        return bub_pos + movez;
+    }
+    if( movez.z() == 1 && ( mp.has_flag( TFLAG_RAMP, bub_pos ) ||
+                            mp.has_flag( TFLAG_RAMP_UP, bub_pos ) ) &&
+        mp.valid_move( bub_pos, bub_pos + movez, false, true, true ) ) {
         return bub_pos + movez;
     }
     // We did not find stairs directly above or below, so search the map for them
@@ -14711,7 +15528,7 @@ std::optional<tripoint_bub_ms> game::find_stairs( map &mp, const int z_after, bo
     int best = INT_MAX;
     if( !stairs.has_value() ) {
         for( const auto &rel : overmap_terrain_tiles() ) {
-            const auto dest = mp.abs_to_bub( project_combine( omt_start, rel ) ) + movez;
+            const auto dest = abs_to_map_local( mp, project_combine( omt_start, rel ) ) + movez;
             if( rl_dist( bub_pos, dest ) <= best &&
                 ( ( movez.z() == -1 && mp.has_flag( TFLAG_GOES_UP, dest ) ) ||
                   ( ( movez.z() == 1 && ( mp.has_flag( TFLAG_GOES_DOWN, dest ) &&
@@ -14726,13 +15543,13 @@ std::optional<tripoint_bub_ms> game::find_stairs( map &mp, const int z_after, bo
 
     if( stairs.has_value() ) {
         if( Creature *blocking_creature = critter_at( stairs.value() ) ) {
-            npc *guy = dynamic_cast<npc *>( blocking_creature );
+            npc *npc_ = dynamic_cast<npc *>( blocking_creature );
             monster *mon = dynamic_cast<monster *>( blocking_creature );
-            bool would_move = ( guy && !guy->is_enemy() ) || ( mon && mon->friendly == -1 );
+            bool would_move = ( npc_ && !npc_->is_enemy() ) || ( mon && mon->friendly == -1 );
             bool can_displace = find_empty_spot_nearby( *stairs ).has_value();
             std::string cr_name = blocking_creature->get_name();
             std::string msg;
-            if( guy ) {
+            if( npc_ ) {
                 //~ %s is the name of hostile NPC
                 msg = string_format( _( "%s is in the way!" ), cr_name );
             } else {
@@ -14755,8 +15572,8 @@ std::optional<tripoint_bub_ms> game::find_or_make_stairs( map &mp, const int z_a
         bool &rope_ladder,
         bool peeking )
 {
-    const auto bub_pos = mp.abs_to_bub( u.abs_pos() );
-    const int movez = z_after - bub_pos.z();
+    const auto bub_pos = abs_to_map_local( mp, u.abs_pos() );
+    const auto movez = z_after - bub_pos.z();
 
     // Try to find the stairs.
     std::optional<tripoint_bub_ms> stairs = find_stairs( mp, z_after, peeking );
@@ -14864,7 +15681,7 @@ std::optional<tripoint_bub_ms> game::find_or_make_stairs( map &mp, const int z_a
     return stairs;
 }
 
-auto game::vertical_shift( const int z_after, const bool keep_grab ) -> void
+auto game::vertical_shift( const int z_before, const int z_after ) -> void
 {
     if( z_after < -OVERMAP_DEPTH || z_after > OVERMAP_HEIGHT ) {
         debugmsg( "Tried to get z-level %d outside allowed range of %d-%d",
@@ -14872,37 +15689,16 @@ auto game::vertical_shift( const int z_after, const bool keep_grab ) -> void
         return;
     }
 
-    if( !keep_grab ) {
-        u.grab( OBJECT_NONE );
+    if( z_before == z_after ) {
+        return;
     }
 
     scent.reset();
-
-    u.setpos( tripoint_bub_ms( u.bub_pos().xy(), z_after ) );
-    const int z_before = get_levz();
-    if( !m.has_zlevels() ) {
-        m.clear_vehicle_cache( );
-        m.access_cache( z_before ).vehicle_list.clear();
-        m.access_cache( z_before ).zone_vehicles.clear();
-        m.access_cache( z_before ).map_memory_seen_cache.reset();
-        m.set_transparency_cache_dirty( z_before );
-        m.set_outside_cache_dirty( z_before );
-        m.set_absorption_cache_dirty( z_before );
-        m.load( tripoint_abs_sm( get_levx(), get_levy(), z_after ), true );
-        shift_monsters( tripoint_rel_sm( 0, 0, z_after - z_before ) );
-        reload_npcs();
-    } else {
-        // Adjust the map's z-reference so get_levz() returns the new z-level.
-        // All z-levels are loaded simultaneously in z-level builds; no map load
-        // or unload is required for vertical movement.
-        m.set_abs_sub( tripoint_abs_sm( m.get_abs_sub().xy(), z_after ) );
-    }
+    debug_assert_player_map_origin( "vertical_shift" );
 
     m.spawn_monsters( true );
-    // this may be required after a vertical shift if z-levels are not enabled
-    // the critter is unloaded/loaded, and it needs to reconstruct its rider data after being reloaded.
-    validate_mounted_npcs();
     vertical_notes( z_before, z_after );
+    update_overmap_seen();
 }
 
 void game::vertical_notes( int z_before, int z_after )
@@ -14947,41 +15743,29 @@ void game::vertical_notes( int z_before, int z_after )
     }
 }
 
-point_rel_sm game::update_map( Character &who )
+auto game::update_map( Character &who ) -> point_rel_sm
 {
-    int x = who.bub_pos().x();
-    int y = who.bub_pos().y();
-    return update_map( x, y );
+    return update_map( who.abs_pos() );
 }
 
-point_rel_sm game::update_map( int &x, int &y )
+auto game::update_map( int &x, int &y ) -> point_rel_sm
 {
-    point_rel_sm shift;
+    const auto target_abs = map_local_to_abs( m, tripoint_bub_ms( x, y, get_levz() ) );
+    return update_map( target_abs );
+}
 
-    while( x < g_half_mapsize_x ) {
-        x += SEEX;
-        shift.x()--;
-    }
-    while( x >= g_half_mapsize_x + SEEX ) {
-        x -= SEEX;
-        shift.x()++;
-    }
-    while( y < g_half_mapsize_y ) {
-        y += SEEY;
-        shift.y()--;
-    }
-    while( y >= g_half_mapsize_y + SEEY ) {
-        y -= SEEY;
-        shift.y()++;
-    }
+auto game::update_map( const tripoint_abs_ms &center ) -> point_rel_sm
+{
+    ZoneScopedN( "update_map" );
+    const auto target_origin = reality_bubble_origin_from_player( center, g_reality_bubble_size );
+    const auto shift = ( target_origin - m.get_abs_sub() ).xy();
 
     if( shift == point_rel_sm::zero() ) {
-        // adjust player position
-        u.setpos( tripoint_bub_ms( x, y, get_levz() ) );
         // Update what parts of the world map we can see
         // We need this call because even if the map hasn't shifted we may have changed z-level and can now see farther
         // TODO: only make this call if we changed z-level
         update_overmap_seen();
+        debug_assert_player_map_origin( "update_map" );
         // Not actually shifting the submaps, all the stuff below would do nothing
         return point_rel_sm::zero();
     }
@@ -14990,43 +15774,32 @@ point_rel_sm game::update_map( int &x, int &y )
     // NOLINTNEXTLINE(cata-use-named-point-constants)
     inclusive_rectangle<point_rel_sm> size_1( point_rel_sm( -1, -1 ), point_rel_sm( 1, 1 ) );
     auto remaining_shift = shift;
-    while( remaining_shift != point_rel_sm::zero() ) {
-        auto this_shift = clamp( remaining_shift, size_1 );
-        m.shift( this_shift );
-        remaining_shift -= this_shift;
+    {
+        ZoneScopedN( "update_map_shift_map" );
+        while( remaining_shift != point_rel_sm::zero() ) {
+            auto this_shift = clamp( remaining_shift, size_1 );
+            m.shift( this_shift );
+            remaining_shift -= this_shift;
+        }
     }
 
-    // Keep the reality bubble request center in sync with the shifted map.
+    // Keep the reality bubble request bounds in sync with the shifted map.
     // Distribution-grid tracker updates are fully incremental via
     // on_submap_loaded/unloaded; the old full-rebuild has been removed.
-    if( reality_bubble_handle_ != 0 ) {
-        const auto &origin = m.get_abs_sub();
-        const tripoint_abs_sm new_center(
-            origin.x() + reality_bubble_radius_, origin.y() + reality_bubble_radius_, origin.z() );
-        submap_loader.update_request( reality_bubble_handle_, new_center );
-        // Dynamically manage lazy border based on cached option.
-        if( lazy_border_enabled ) {
-            if( lazy_border_handle_ == 0 ) {
-                lazy_border_handle_ = submap_loader.request_load(
-                                          load_request_source::lazy_border,
-                                          m.get_bound_dimension(), new_center,
-                                          reality_bubble_radius_ );
-            } else {
-                submap_loader.update_request( lazy_border_handle_, new_center );
-            }
-        } else if( lazy_border_handle_ != 0 ) {
-            submap_loader.release_load( lazy_border_handle_ );
-            lazy_border_handle_ = 0;
-        }
+    if( m.has_active_load_region() ) {
+        ZoneScopedN( "update_map_submap_loader" );
+        const auto bubble_begin = player_reality_bubble_origin().xy();
+        const auto bubble_end = bubble_begin + point_rel_sm( m.getmapsize(), m.getmapsize() );
+        update_active_load_regions( m.get_bound_dimension(), bubble_begin, bubble_end );
         // Ensure trackers exist for all active dimensions before firing events.
         for( const auto &dim_id : submap_loader.active_dimensions() ) {
             ensure_distribution_grid_tracker_for( dim_id );
         }
         submap_loader.update_lazy_border_focus( m.get_bound_dimension(), u.abs_pos() );
-        submap_loader.update();
+        submap_loader.update( is_draw_tiles_mode() );
         // Destroy trackers for non-primary dimensions with no remaining tracked submaps.
         for( auto it = grid_trackers_.begin(); it != grid_trackers_.end(); ) {
-            if( !it->first.empty() && !it->second->has_tracked_submaps() ) {
+            if( !it->first.is_empty() && !it->second->has_tracked_submaps() ) {
                 submap_loader.remove_listener( it->second.get() );
                 it = grid_trackers_.erase( it );
             } else {
@@ -15036,7 +15809,10 @@ point_rel_sm game::update_map( int &x, int &y )
     }
 
     // Shift monsters
-    shift_monsters( tripoint_rel_sm( shift, 0 ) );
+    {
+        ZoneScopedN( "update_map_shift_monsters" );
+        shift_monsters( tripoint_rel_sm( shift, 0 ) );
+    }
     const auto shift_ms = project_to<coords::ms>( shift );
     u.shift_destination( -shift_ms );
 
@@ -15044,42 +15820,53 @@ point_rel_sm game::update_map( int &x, int &y )
     // Allow 2 submaps of slop beyond the grid edge so fast-moving NPCs that
     // crossed the boundary this tick are not immediately despawned.
     static constexpr int npc_despawn_margin_sm = 2;
-    for( auto it = active_npc.begin(); it != active_npc.end(); ) {
-        ( *it )->shift( shift );
-        if( ( *it )->bub_pos().x() < 0 - SEEX * npc_despawn_margin_sm ||
-            ( *it )->bub_pos().y() < 0 - SEEY * npc_despawn_margin_sm ||
-            ( *it )->bub_pos().x() > SEEX * ( g_mapsize + npc_despawn_margin_sm ) ||
-            ( *it )->bub_pos().y() > SEEY * ( g_mapsize + npc_despawn_margin_sm ) ) {
-            //Remove the npc from the active list. It remains in the overmap list.
-            ( *it )->on_unload();
-            it = active_npc.erase( it );
-        } else {
-            it++;
+    {
+        ZoneScopedN( "update_map_shift_npcs" );
+        for( auto it = active_npc.begin(); it != active_npc.end(); ) {
+            ( *it )->shift( shift );
+            if( ( *it )->bub_pos().x() < 0 - SEEX * npc_despawn_margin_sm ||
+                ( *it )->bub_pos().y() < 0 - SEEY * npc_despawn_margin_sm ||
+                ( *it )->bub_pos().x() > SEEX * ( g_mapsize + npc_despawn_margin_sm ) ||
+                ( *it )->bub_pos().y() > SEEY * ( g_mapsize + npc_despawn_margin_sm ) ) {
+                //Remove the npc from the active list. It remains in the overmap list.
+                ( *it )->get_mapbuffer().remove_active_npc( **it );
+                ( *it )->on_unload();
+                it = active_npc.erase( it );
+            } else {
+                it++;
+            }
         }
     }
 
     // scent.shift() removed — scent values live on per-submap arrays,
     // which move with the submap grid automatically on scroll.
 
-    // Also ensure the player is on current z-level
-    // get_levz() should later be removed, when there is no longer such a thing
-    // as "current z-level"
-    u.setpos( tripoint_bub_ms( x, y, get_levz() ) );
-
     // Only do the loading after all coordinates have been shifted.
 
     // Check for overmap saved npcs that should now come into view.
     // Put those in the active list.
-    load_npcs();
+    {
+        ZoneScopedN( "update_map_load_npcs" );
+        load_npcs();
+    }
 
-    m.build_map_cache( get_levz() );
+    {
+        ZoneScopedN( "update_map_build_map_cache" );
+        m.build_map_cache( get_levz() );
+    }
 
     // Spawn monsters only in the strip of submaps that just entered the bubble
     // to avoid duplicating already-active monsters from stale monster_map entries.
-    m.spawn_monsters_new_submaps( shift ); // Static monsters
+    {
+        ZoneScopedN( "update_map_spawn_monsters_new_submaps" );
+        m.spawn_monsters_new_submaps( shift ); // Static monsters
+    }
 
     // Update what parts of the world map we can see
     update_overmap_seen();
+    // update_map() only shifts the loaded x/y window; vertical loaded-state
+    // changes are handled by vertical_shift().
+    debug_assert_player_map_origin( "update_map" );
 
     return shift;
 }
@@ -15150,12 +15937,9 @@ void game::update_stair_monsters()
     if( coming_to_stairs.empty() ) {
         return;
     }
-
-    if( m.has_zlevels() ) {
-        debugmsg( "%d monsters coming to stairs on a map with z-levels",
-                  coming_to_stairs.size() );
-        coming_to_stairs.clear();
-    }
+    debugmsg( "%d monsters coming to stairs on a map with z-levels",
+              coming_to_stairs.size() );
+    coming_to_stairs.clear();
 
     for( const tripoint_bub_ms &dest : m.points_on_zlevel( u.bub_pos().z() ) ) {
         if( ( from_below && m.has_flag( "GOES_DOWN", dest ) ) ||
@@ -15381,8 +16165,7 @@ void game::shift_monsters( const tripoint_rel_sm &shift )
             critter.shift( shift.xy() );
         }
 
-        if( ( shift.z() == 0 || m.has_zlevels() )
-            && m.get_submap_at( tripoint_bub_ms( critter.bub_pos() ) ) != nullptr ) {
+        if( m.get_submap_at( tripoint_bub_ms( critter.bub_pos() ) ) != nullptr ) {
             // The critter is on a loaded submap — keep it regardless of whether
             // it's inside the render-area grid (inbounds).  Creatures can validly
             // reside in loaded-but-OOB submaps (e.g. knocked into a lazy-border
@@ -15394,8 +16177,8 @@ void game::shift_monsters( const tripoint_rel_sm &shift )
         // landed on a null corner slot — save and remove it.
         despawn_monster( critter );
     }
-    // The order in which zombies are shifted may cause zombies to briefly exist on
-    // the same square. This messes up the mon_at cache, so we need to rebuild it.
+    // Tracker keys are absolute, but rebuilding after a bulk shift/despawn pass
+    // keeps any stale edge-case entries normalized.
     critter_tracker->rebuild_cache();
 }
 
@@ -15414,12 +16197,11 @@ void game::perhaps_add_random_npc()
 {
     ZoneScoped;
     static constexpr time_duration spawn_interval = 1_hours;
-    if( !calendar::once_every( spawn_interval ) ) {
+    if( !action_time_scale::once_every_this_tick( spawn_interval ) ) {
         return;
     }
     // Create a new NPC?
-    // Only allow NPCs on 0 z-level, otherwise they can bug out due to lack of spots
-    if( !get_option<bool>( "RANDOM_NPC" ) || ( !m.has_zlevels() && get_levz() != 0 ) ) {
+    if( !get_option<bool>( "RANDOM_NPC" ) ) {
         return;
     }
 
@@ -15450,7 +16232,7 @@ void game::perhaps_add_random_npc()
         const oter_id oter = get_overmapbuffer( current_dimension_id_ ).ter( spawn_point );
         // Shouldn't spawn on lakes or rivers.
         // TODO: Prefer greater distance
-        if( !is_river_or_lake( oter ) || rl_dist( u_omt.xy(), spawn_point.xy() ) < 30 ) {
+        if( !is_river_or_lake( oter ) ) {
             spawn_allowed = true;
         }
         counter += 1;
@@ -15580,7 +16362,7 @@ void game::debug_hour_timer::toggle()
 void game::debug_hour_timer::print_time()
 {
     if( enabled ) {
-        if( calendar::once_every( time_duration::from_hours( 1 ) ) ) {
+        if( action_time_scale::once_every_this_tick( time_duration::from_hours( 1 ) ) ) {
             const IRLTimeMs now = std::chrono::time_point_cast<std::chrono::milliseconds>(
                                       std::chrono::system_clock::now() );
             if( start_time ) {
@@ -15699,7 +16481,7 @@ void game::quickload()
     if( active_world->info->save_exists( save_t::from_save_id( u.get_save_id() ) ) ) {
         // Clear all registered dimension slots before reloading (see the same pattern in
         // game::unload_ui_state() for rationale — multiple dimensions may be active).
-        MAPBUFFER_REGISTRY.for_each( []( const std::string &, mapbuffer & buf ) {
+        MAPBUFFER_REGISTRY.for_each( []( const dimension_id &, mapbuffer & buf ) {
             buf.clear();
         } );
         get_overmapbuffer( current_dimension_id_ ).clear();
@@ -15718,7 +16500,8 @@ void game::quickload()
 void game::autosave()
 {
     //Don't autosave if the min-autosave interval has not passed since the last autosave/quicksave.
-    if( time( nullptr ) < last_save_timestamp + 60 * get_option<int>( "AUTOSAVE_MINUTES" ) ) {
+    if( replay::value( time( nullptr ) < last_save_timestamp + 60 *
+                       get_option<int>( "AUTOSAVE_MINUTES" ) ) ) {
         return;
     }
     quicksave();    //Driving checks are handled by quicksave()
@@ -15740,7 +16523,8 @@ void game::process_artifact( item &it, Character &who )
 
     if( it.is_tool() ) {
         // Recharge it if necessary
-        if( it.ammo_remaining() < it.ammo_capacity() && calendar::once_every( 1_minutes ) ) {
+        if( it.ammo_remaining() < it.ammo_capacity() &&
+            action_time_scale::once_every_this_tick( 1_minutes ) ) {
             //Before incrementing charge, check that any extra requirements are met
             if( check_art_charge_req( it ) ) {
                 switch( it.type->artifact->charge_type ) {
@@ -15749,12 +16533,12 @@ void game::process_artifact( item &it, Character &who )
                         break; // dummy entries
                     case ARTC_TIME:
                         // Once per hour
-                        if( calendar::once_every( 1_hours ) ) {
+                        if( action_time_scale::once_every_this_tick( 1_hours ) ) {
                             it.charges++;
                         }
                         break;
                     case ARTC_SOLAR:
-                        if( calendar::once_every( 10_minutes ) &&
+                        if( action_time_scale::once_every_this_tick( 10_minutes ) &&
                             is_in_sunlight( who.bub_pos() ) ) {
                             it.charges++;
                         }
@@ -15763,21 +16547,21 @@ void game::process_artifact( item &it, Character &who )
                     // Some weird Lovecraftian thing.  ;P
                     // (So DON'T route them through mod_pain!)
                     case ARTC_PAIN:
-                        if( calendar::once_every( 1_minutes ) ) {
+                        if( action_time_scale::once_every_this_tick( 1_minutes ) ) {
                             add_msg( m_bad, _( "You suddenly feel sharp pain for no reason." ) );
                             who.mod_pain_noresist( 3 * rng( 1, 3 ) );
                             it.charges++;
                         }
                         break;
                     case ARTC_HP:
-                        if( calendar::once_every( 1_minutes ) ) {
+                        if( action_time_scale::once_every_this_tick( 1_minutes ) ) {
                             add_msg( m_bad, _( "You feel your body decaying." ) );
                             who.hurtall( 1, nullptr );
                             it.charges++;
                         }
                         break;
                     case ARTC_FATIGUE:
-                        if( calendar::once_every( 1_minutes ) ) {
+                        if( action_time_scale::once_every_this_tick( 1_minutes ) ) {
                             add_msg( m_bad, _( "You feel fatigue seeping into your body." ) );
                             u.mod_fatigue( 3 * rng( 1, 3 ) );
                             u.mod_stamina( -90 * rng( 1, 3 ) * rng( 1, 3 ) * rng( 2, 3 ), false );
@@ -15805,22 +16589,22 @@ void game::process_artifact( item &it, Character &who )
     for( const art_effect_passive &i : effects ) {
         switch( i ) {
             case AEP_STR_UP:
-                who.mod_str_bonus( +4 );
+                who.mod_str_bonus( +4, true );
                 break;
             case AEP_DEX_UP:
-                who.mod_dex_bonus( +4 );
+                who.mod_dex_bonus( +4, true );
                 break;
             case AEP_PER_UP:
-                who.mod_per_bonus( +4 );
+                who.mod_per_bonus( +4, true );
                 break;
             case AEP_INT_UP:
-                who.mod_int_bonus( +4 );
+                who.mod_int_bonus( +4, true );
                 break;
             case AEP_ALL_UP:
-                who.mod_str_bonus( +2 );
-                who.mod_dex_bonus( +2 );
-                who.mod_per_bonus( +2 );
-                who.mod_int_bonus( +2 );
+                who.mod_str_bonus( +2, true );
+                who.mod_dex_bonus( +2, true );
+                who.mod_per_bonus( +2, true );
+                who.mod_int_bonus( +2, true );
                 break;
             case AEP_SPEED_UP:
                 // Handled in player::current_speed()
@@ -15892,26 +16676,26 @@ void game::process_artifact( item &it, Character &who )
                 break;
 
             case AEP_STR_DOWN:
-                who.mod_str_bonus( -3 );
+                who.mod_str_bonus( -3, true );
                 break;
 
             case AEP_DEX_DOWN:
-                who.mod_dex_bonus( -3 );
+                who.mod_dex_bonus( -3, true );
                 break;
 
             case AEP_PER_DOWN:
-                who.mod_per_bonus( -3 );
+                who.mod_per_bonus( -3, true );
                 break;
 
             case AEP_INT_DOWN:
-                who.mod_int_bonus( -3 );
+                who.mod_int_bonus( -3, true );
                 break;
 
             case AEP_ALL_DOWN:
-                who.mod_str_bonus( -2 );
-                who.mod_dex_bonus( -2 );
-                who.mod_per_bonus( -2 );
-                who.mod_int_bonus( -2 );
+                who.mod_str_bonus( -2, true );
+                who.mod_dex_bonus( -2, true );
+                who.mod_per_bonus( -2, true );
+                who.mod_int_bonus( -2, true );
                 break;
 
             case AEP_SPEED_DOWN:
@@ -15978,7 +16762,8 @@ bool check_art_charge_req( item &it )
                 return elem.second.get_wetness() != 0;
             } );
             if( !reqsmet &&
-                sum_conditions( calendar::turn - 1_turns, calendar::turn, p.abs_pos() ).rain_amount > 0
+                sum_conditions( calendar::turn - action_time_scale::calendar_duration_this_tick(),
+                                calendar::turn, p.abs_pos() ).rain_amount > 0
                 && !( p.in_vehicle && here.veh_at( p.bub_pos() )->is_inside() ) ) {
                 reqsmet = true;
             }
@@ -16275,25 +17060,24 @@ void game::add_artifact_dreams( )
     }
 }
 
-int game::get_levx() const
+auto game::get_levx() const -> int
 {
-    return m.get_abs_sub().x();
+    return player_reality_bubble_origin().x();
 }
 
-int game::get_levy() const
+auto game::get_levy() const -> int
 {
-    return m.get_abs_sub().y();
+    return player_reality_bubble_origin().y();
 }
 
-int game::get_levz() const
+auto game::get_levz() const -> int
 {
-    return m.get_abs_sub().z();
+    return u.abs_pos().z();
 }
 
 overmap &game::get_cur_om() const
 {
-    // The player is located in the middle submap of the map.
-    const tripoint_abs_sm sm = m.get_abs_sub() + tripoint_rel_sm( g_half_mapsize, g_half_mapsize, 0 );
+    const auto sm = project_to<coords::sm>( u.abs_pos() );
     const tripoint_abs_om pos_om = project_to<coords::om>( sm );
     // TODO: fix point types
     return get_overmapbuffer( current_dimension_id_ ).get( pos_om.xy() );
@@ -16301,9 +17085,9 @@ overmap &game::get_cur_om() const
 
 std::vector<npc *> game::allies()
 {
-    return get_npcs_if( [&]( const npc & guy ) {
-        if( !guy.is_hallucination() ) {
-            return guy.is_ally( g->u );
+    return get_npcs_if( [&]( const npc & npc_ ) {
+        if( !npc_.is_hallucination() ) {
+            return npc_.is_ally( g->u );
         } else {
             return false;
         }
@@ -16325,9 +17109,23 @@ std::vector<Creature *> game::get_creatures_if( const std::function<bool( const 
 std::vector<npc *> game::get_npcs_if( const std::function<bool( const npc & )> &pred )
 {
     std::vector<npc *> result;
-    for( npc &guy : all_npcs() ) {
-        if( pred( guy ) ) {
-            result.push_back( &guy );
+    for( npc &npc_ : all_npcs() ) {
+        if( pred( npc_ ) ) {
+            result.push_back( &npc_ );
+        }
+    }
+    return result;
+}
+
+std::vector<weak_ptr_fast<npc>> game::get_npcs_pointers_if( const std::function<bool( const npc & )>
+                             &pred )
+{
+    std::vector<weak_ptr_fast<npc>> result;
+    for( weak_ptr_fast<npc> npc_ : *all_npcs().items ) {
+        if( shared_ptr_fast<npc> npc_ptr = npc_.lock() ) {
+            if( pred( *npc_ptr ) ) {
+                result.push_back( npc_ );
+            }
         }
     }
     return result;
@@ -16452,14 +17250,16 @@ void game::remove_fake_item( item *it )
 }
 namespace cata_event_dispatch
 {
-void avatar_moves( const avatar &u, const map &m, const tripoint_abs_ms &p )
+void avatar_moves( const avatar &u, const map &m, const tripoint_abs_ms &pos )
 {
     mtype_id mount_type;
     if( u.is_mounted() ) {
         mount_type = u.mounted_creature->type->id;
     }
-    g->events().send<event_type::avatar_moves>( mount_type, m.ter( abs_to_bub( p ) ).id(),
-            u.get_movement_mode(), u.is_underwater(), p.z() );
+    const auto terrain = MAPBUFFER_REGISTRY.get( m.get_bound_dimension() ).get_ter( pos,
+    { .mode = mapbuffer_lookup_mode::resident_only } ).value_or( t_null );
+    g->events().send<event_type::avatar_moves>( mount_type, terrain, u.get_movement_mode(),
+            u.is_underwater(), pos.z() );
 }
 } // namespace cata_event_dispatch
 
@@ -16472,15 +17272,15 @@ distribution_grid_tracker &get_distribution_grid_tracker()
 {
     // If a dimension tracker exists and the player is in that dimension,
     // prefer it; otherwise fall back to "".
-    const std::string &dim = g->m.get_bound_dimension();
+    const auto &dim = g->m.get_bound_dimension();
     auto it = g->grid_trackers_.find( dim );
     if( it != g->grid_trackers_.end() && it->second ) {
         return *it->second;
     }
-    return *g->grid_trackers_.at( "" );
+    return *g->grid_trackers_.at( dimension_id() );
 }
 
-distribution_grid_tracker *get_distribution_grid_tracker_for( const std::string &dim_id )
+auto get_distribution_grid_tracker_for( const dimension_id &dim_id ) -> distribution_grid_tracker *
 {
     if( !g ) {
         return nullptr;
@@ -16492,7 +17292,8 @@ distribution_grid_tracker *get_distribution_grid_tracker_for( const std::string 
     return nullptr;
 }
 
-distribution_grid_tracker &ensure_distribution_grid_tracker_for( const std::string &dim_id )
+auto ensure_distribution_grid_tracker_for(
+    const dimension_id &dim_id ) -> distribution_grid_tracker &
 {
     auto it = g->grid_trackers_.find( dim_id );
     if( it != g->grid_trackers_.end() && it->second ) {
@@ -16606,7 +17407,7 @@ void game::tick_temporary_pocket_dimensions()
     // Visit all pocket dimension items in the player's possession.
     // If a pocket has expired (last_player_exit + lifetime < now), close it.
     u.visit_items( [&]( item * it ) {
-        if( !it->pocket_dim.has_value() || !it->pocket_dim->pocket_info.has_value() ) {
+        if( !it->pocket_dim || !it->pocket_dim->pocket_info.has_value() ) {
             return VisitResponse::NEXT;
         }
         auto &pd = *it->pocket_dim->pocket_info;
@@ -16616,7 +17417,7 @@ void game::tick_temporary_pocket_dimensions()
         if( *pd.last_player_exit + *pd.lifetime < calendar::turn ) {
             add_msg( m_bad, _( "The %s flickers and goes dark — the pocket dimension has collapsed." ),
                      it->tname() );
-            it->pocket_dim = std::nullopt;
+            it->pocket_dim.reset();
         }
         return VisitResponse::NEXT;
     } );

@@ -1,5 +1,65 @@
 #include "construction.h"
+
+#include "action.h"
+#include "activity_actor_definitions.h"
+#include "avatar.h"
+#include "calendar.h"
+#include "catalua.h"
+#include "character.h"
+#include "character_functions.h"
+#include "color.h"
+#include "consistency_report.h"
+#include "craft/construction_category.h"
+#include "craft/construction_group.h"
 #include "construction_partial.h"
+#include "coordinates.h"
+#include "craft/crafting_quality.h"
+#include "cursesdef.h"
+#include "debug.h"
+#include "enums.h"
+#include "event/event.h"
+#include "event/event_bus.h"
+#include "game.h"
+#include "game_constants.h"
+#include "utils/generic_factory.h"
+#include "input.h"
+#include "int_id.h"
+#include "item.h"
+#include "item_group.h"
+#include "item/item_stack.h"
+#include "iuse.h"
+#include "json.h"
+#include "map/map.h"
+#include "map/mapdata.h"
+#include "map_iterator.h"
+#include "messages.h"
+#include "mod_manager.h"
+#include "morale_types.h"
+#include "mtype.h"
+#include "npc.h"
+#include "options.h"
+#include "output.h"
+#include "player.h"
+#include "player_activity.h"
+#include "math/point.h"
+#include "requirements.h"
+#include "rng.h"
+#include "skill.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
+#include "string_input_popup.h"
+#include "utils/string_utils.h"
+#include "trap.h"
+#include "type_id.h"
+#include "type_id_implement.h"
+#include "ui_manager.h"
+#include "uistate.h"
+#include "units.h"
+#include "units_serde.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
 
 #include <algorithm>
 #include <array>
@@ -10,64 +70,6 @@
 #include <numeric>
 #include <ranges>
 #include <utility>
-
-#include "action.h"
-#include "activity_actor_definitions.h"
-#include "avatar.h"
-#include "calendar.h"
-#include "character.h"
-#include "character_functions.h"
-#include "color.h"
-#include "consistency_report.h"
-#include "construction_category.h"
-#include "construction_group.h"
-#include "coordinates.h"
-#include "crafting_quality.h"
-#include "cursesdef.h"
-#include "debug.h"
-#include "enums.h"
-#include "event.h"
-#include "event_bus.h"
-#include "game.h"
-#include "game_constants.h"
-#include "generic_factory.h"
-#include "input.h"
-#include "int_id.h"
-#include "item.h"
-#include "item_group.h"
-#include "item_stack.h"
-#include "iuse.h"
-#include "json.h"
-#include "map.h"
-#include "map_iterator.h"
-#include "mapdata.h"
-#include "messages.h"
-#include "morale_types.h"
-#include "mtype.h"
-#include "mod_manager.h"
-#include "npc.h"
-#include "options.h"
-#include "output.h"
-#include "player.h"
-#include "player_activity.h"
-#include "point.h"
-#include "requirements.h"
-#include "rng.h"
-#include "skill.h"
-#include "string_formatter.h"
-#include "string_id.h"
-#include "string_input_popup.h"
-#include "string_utils.h"
-#include "trap.h"
-#include "type_id_implement.h"
-#include "ui_manager.h"
-#include "uistate.h"
-#include "units.h"
-#include "units_serde.h"
-#include "veh_type.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
 
 static const activity_id ACT_MULTIPLE_CONSTRUCTION( "ACT_MULTIPLE_CONSTRUCTION" );
 
@@ -120,23 +122,27 @@ bool check_empty_ramp_low( const tripoint_bub_ms & );
 bool check_empty_ramp_high( const tripoint_bub_ms & );
 bool check_ceiling( const tripoint_bub_ms & ); // tile has a floor above it
 
-// Special actions to be run post-terrain-mod
-static void done_nothing( const tripoint_bub_ms & ) {}
-void done_trunk_plank( const tripoint_bub_ms & );
-void done_grave( const tripoint_bub_ms & );
-void done_vehicle( const tripoint_bub_ms & );
-void done_deconstruct( const tripoint_bub_ms & );
-void done_digormine_stair( const tripoint_bub_ms &, bool );
-void done_dig_stair( const tripoint_bub_ms & );
-void done_mine_downstair( const tripoint_bub_ms & );
-void done_mine_upstair( const tripoint_bub_ms & );
-void done_wood_stairs( const tripoint_bub_ms & );
-void done_window_curtains( const tripoint_bub_ms & );
-void done_extract_maybe_revert_to_dirt( const tripoint_bub_ms & );
-void done_mark_firewood( const tripoint_bub_ms & );
-void done_mark_practice_target( const tripoint_bub_ms & );
-void done_ramp_low( const tripoint_bub_ms & );
-void done_ramp_high( const tripoint_bub_ms & );
+// Special actions to be run post-terrain-mod.
+// They return false if the construction was refused and its result is not in place.
+static bool done_nothing( const tripoint_bub_ms & )
+{
+    return true;
+}
+bool done_trunk_plank( const tripoint_bub_ms & );
+bool done_grave( const tripoint_bub_ms & );
+bool done_vehicle( const tripoint_bub_ms & );
+bool done_deconstruct( const tripoint_bub_ms & );
+bool done_digormine_stair( const tripoint_bub_ms &, bool );
+bool done_dig_stair( const tripoint_bub_ms & );
+bool done_mine_downstair( const tripoint_bub_ms & );
+bool done_mine_upstair( const tripoint_bub_ms & );
+bool done_wood_stairs( const tripoint_bub_ms & );
+bool done_window_curtains( const tripoint_bub_ms & );
+bool done_extract_maybe_revert_to_dirt( const tripoint_bub_ms & );
+bool done_mark_firewood( const tripoint_bub_ms & );
+bool done_mark_practice_target( const tripoint_bub_ms & );
+bool done_ramp_low( const tripoint_bub_ms & );
+bool done_ramp_high( const tripoint_bub_ms & );
 
 void failure_standard( const tripoint_bub_ms & );
 void failure_deconstruct( const tripoint_bub_ms & );
@@ -160,8 +166,20 @@ auto construction_assistant_time_multiplier( const construction &con,
     }
     return 1.0f;
 }
-generic_factory<construction> all_constructions( "construction" );
 std::vector<construction_id> constructions_sorted;
+class construction_factory : public generic_factory<construction>
+{
+        using generic_factory<construction>::generic_factory;
+        void finalize() override {
+            generic_factory<construction>::finalize();
+            constructions::finalize();
+        }
+        void reset() override {
+            generic_factory<construction>::reset();
+            constructions_sorted.clear();
+        }
+};
+construction_factory all_constructions( "construction", "construction" );
 } // namespace
 
 IMPLEMENT_STRING_AND_INT_IDS( construction, all_constructions )
@@ -207,55 +225,9 @@ static bool has_pre_terrain( const construction &con )
 namespace constructions
 {
 
-void load( const JsonObject &jo, const std::string &src )
-{
-    all_constructions.load( jo, src );
-}
-
-void reset()
-{
-    all_constructions.reset();
-    constructions_sorted.clear();
-}
-
-void check_consistency()
-{
-    // Legacy migration from when single string was used for both terrain
-    // and furniture id.
-    // TODO: remove this after reaching BN equivalent of 0.F (or 0.G)
-    for( const construction &c_it : all_constructions.get_all() ) {
-        construction &c = const_cast<construction &>( c_it );
-        bool did_migrate = false;
-        if( c.pre_terrain.str().starts_with( "f_" ) ) {
-            c.pre_furniture = furn_str_id( c.pre_terrain.str() );
-            c.pre_terrain = ter_str_id();
-            did_migrate = true;
-        }
-        if( c.post_terrain.str().starts_with( "f_" ) ) {
-            c.post_furniture = furn_str_id( c.post_terrain.str() );
-            c.post_terrain = ter_str_id();
-            did_migrate = true;
-        }
-        if( did_migrate && json_report_strict ) {
-            debugmsg( "Construction '%s' uses pre_/post_terrain to set furniture id.  Use pre_/post_furniture instead.",
-                      c.id );
-        }
-    }
-
-    all_constructions.check();
-}
-
 void finalize()
 {
-    all_constructions.finalize();
-
-    for( const construction &c_it : all_constructions.get_all() ) {
-        construction &c = const_cast<construction &>( c_it );
-        c.finalize();
-        inp_mngr.pump_events();
-    }
-
-    constructions_sorted.resize( all_constructions.get_all().size() );
+    constructions_sorted.reserve( all_constructions.get_all().size() );
     for( const construction &c : all_constructions.get_all() ) {
         if( c.is_blacklisted() ) {
             continue;
@@ -787,6 +759,8 @@ std::optional<construction_id> construction_menu( const bool blueprint )
                     const auto tools_mult =
                         crafting_tools_speed_multiplier( g->u, current_con->requirements.obj() );
                     const auto mutation_mult = g->u.mutation_value( "construction_speed_modifier" );
+                    const auto ench_mult = 1.0 + g->u.bonus_from_enchantments( 1.0,
+                                           enchantment_value_id( "CONSTRUCTION_SPEED_CON" ) );
                     const auto scaling = get_option<int>( "CONSTRUCTION_SCALING" );
                     const auto game_opt_mult = scaling == 0 ? 9999.0f : 100.0f / scaling;
                     const auto total_mult =
@@ -794,12 +768,13 @@ std::optional<construction_id> construction_menu( const bool blueprint )
 
                     const auto total_label = _( "Total" );
                     const auto multipliers =
-                    std::array<std::pair<std::string, float>, 5> { {
+                    std::array<std::pair<std::string, float>, 6> { {
                             { total_label, total_mult },
                             { _( "Assistants" ), assistants_mult },
                             { _( "Tools" ), tools_mult },
                             { _( "Traits" ), mutation_mult },
-                            { _( "Game option" ), game_opt_mult }
+                            { _( "Game option" ), game_opt_mult },
+                            { _( "Enchantments" ), ench_mult }
                         }
                     };
 
@@ -1644,7 +1619,7 @@ void place_construction( const construction_group_str_id &group )
     // Maybe there is already a partial_con on an existing trap, that isn't caught by the usual trap-checking.
     // because the pre-requisite construction is already a trap anyway.
     // This shouldn't normally happen, unless it's a spike pit being built on a pit for example.
-    partial_con *pre_c = here.partial_con_at( tripoint_bub_ms( pnt ) );
+    partial_con *pre_c = here.partial_con_at( pnt );
     if( pre_c ) {
         add_msg( m_info,
                  _( "There is already an unfinished construction there, examine it to continue working on it" ) );
@@ -1653,7 +1628,8 @@ void place_construction( const construction_group_str_id &group )
     std::vector<detached_ptr<item>> used;
     const construction &con = *valid.find( pnt )->second;
     // create the partial construction struct
-    std::unique_ptr<partial_con> pc = std::make_unique<partial_con>( tripoint_bub_ms( pnt ) );
+    std::unique_ptr<partial_con> pc = std::make_unique<partial_con>( pnt,
+                                      get_map().get_bound_dimension() );
     pc->id = con.id;
     pc->counter = 0;
     // Set the trap that has the examine function
@@ -1678,7 +1654,7 @@ void place_construction( const construction_group_str_id &group )
     }
     g->u.assign_activity( std::make_unique<player_activity>
                           ( std::make_unique<construction_activity_actor>
-                            ( here.bub_to_abs( pnt ) ) ) );
+                            ( bub_to_abs( pnt ) ) ) );
 }
 
 void complete_construction( Character &who, tripoint_abs_ms &where )
@@ -1688,7 +1664,7 @@ void complete_construction( Character &who, tripoint_abs_ms &where )
         return;
     }
     map &here = get_map();
-    auto local = here.abs_to_bub( where );
+    auto local = abs_to_bub( where );
     partial_con *pc = here.partial_con_at( tripoint_bub_ms( local ) );
     if( !pc ) {
         debugmsg( "No partial construction found at activity placement in complete_construction()" );
@@ -1696,14 +1672,16 @@ void complete_construction( Character &who, tripoint_abs_ms &where )
             here.remove_trap( local );
         }
         if( who.is_npc() ) {
-            npc *guy = who.as_npc();
-            guy->current_activity_id = activity_id::NULL_ID();
-            guy->revert_after_activity();
-            guy->set_moves( 0 );
+            npc *npc_ = who.as_npc();
+            npc_->current_activity_id = activity_id::NULL_ID();
+            npc_->revert_after_activity();
+            npc_->set_moves( 0 );
         }
         return;
     }
     const construction &built = pc->id.obj();
+    // `where` can belong to the activity, which may be replaced below.
+    const auto finished_at = where;
     const auto award_xp = [&]( Character & c ) {
         for( const auto &pr : built.required_skills ) {
             const float built_time = to_moves<int>( built.time );
@@ -1785,13 +1763,14 @@ void complete_construction( Character &who, tripoint_abs_ms &where )
 
     // This comes after clearing the activity, in case the function interrupts
     // activities
-    built.post_special( local );
+    const auto succeeded = built.post_special( local );
     // npcs will automatically resume backlog, players wont.
     if( who.is_avatar() && !who.backlog.empty() &&
         who.backlog.front()->id() == ACT_MULTIPLE_CONSTRUCTION ) {
         who.backlog.clear();
         who.assign_activity( ACT_MULTIPLE_CONSTRUCTION );
     }
+    cata::run_lua_construction_finished( built.id.id(), who, finished_at, succeeded );
 }
 
 bool construct::check_nothing( const tripoint_bub_ms & )
@@ -1836,11 +1815,11 @@ bool construct::check_support( const tripoint_bub_ms &p )
 bool construct::check_deconstruct( const tripoint_bub_ms &p )
 {
     map &here = get_map();
-    if( here.has_furn( p.xy() ) ) {
-        return here.furn( p.xy() ).obj().deconstruct.can_do;
+    if( here.has_furn( p ) ) {
+        return here.furn( p ).obj().deconstruct.can_do;
     }
     // terrain can only be deconstructed when there is no furniture in the way
-    return here.ter( p.xy() ).obj().deconstruct.can_do;
+    return here.ter( p ).obj().deconstruct.can_do;
 }
 
 bool construct::check_empty_up_OK( const tripoint_bub_ms &p )
@@ -1899,15 +1878,16 @@ bool construct::check_ceiling( const tripoint_bub_ms &p )
     return check_empty( p ) && here.has_floor( p + tripoint_above );
 }
 
-void construct::done_trunk_plank( const tripoint_bub_ms &/*p*/ )
+bool construct::done_trunk_plank( const tripoint_bub_ms &/*p*/ )
 {
     int num_logs = rng( 2, 3 );
     for( int i = 0; i < num_logs; ++i ) {
         iuse::cut_log_into_planks( g->u );
     }
+    return true;
 }
 
-void construct::done_grave( const tripoint_bub_ms &p )
+bool construct::done_grave( const tripoint_bub_ms &p )
 {
     map &here = get_map();
     map_stack its = here.i_at( p );
@@ -1952,12 +1932,12 @@ void construct::done_grave( const tripoint_bub_ms &p )
     if( proper_burial ) {
         here.destroy_furn( p, true );
     }
+    return true;
 }
 
 static vpart_id vpart_from_item( const itype_id &item_id )
 {
-    for( const auto &e : vpart_info::all() ) {
-        const vpart_info &vp = e.second;
+    for( const auto &vp : vpart_info::get_all() ) {
         if( vp.item == item_id && vp.has_flag( flag_INITIAL_PART ) ) {
             return vp.get_id();
         }
@@ -1965,8 +1945,7 @@ static vpart_id vpart_from_item( const itype_id &item_id )
     // The INITIAL_PART flag is optional, if no part (based on the given item) has it, just use the
     // first part that is based in the given item (this is fine for example if there is only one
     // such type anyway).
-    for( const auto &e : vpart_info::all() ) {
-        const vpart_info &vp = e.second;
+    for( const auto &vp : vpart_info::get_all() ) {
         if( vp.item == item_id ) {
             return vp.get_id();
         }
@@ -1976,7 +1955,7 @@ static vpart_id vpart_from_item( const itype_id &item_id )
     return frame_id;
 }
 
-void construct::done_vehicle( const tripoint_bub_ms &p )
+bool construct::done_vehicle( const tripoint_bub_ms &p )
 {
     std::string name = string_input_popup()
                        .title( _( "Enter new vehicle name:" ) )
@@ -1993,7 +1972,7 @@ void construct::done_vehicle( const tripoint_bub_ms &p )
 
     if( !veh ) {
         debugmsg( "error constructing vehicle" );
-        return;
+        return false;
     }
     veh->name = name;
     veh->set_owner( u );
@@ -2007,9 +1986,10 @@ void construct::done_vehicle( const tripoint_bub_ms &p )
     // Update the vehicle cache immediately,
     // or the vehicle will be invisible for the first couple of turns.
     m.add_vehicle_to_cache( veh );
+    return true;
 }
 
-void construct::done_deconstruct( const tripoint_bub_ms &p )
+bool construct::done_deconstruct( const tripoint_bub_ms &p )
 {
     map &here = get_map();
     std::vector<detached_ptr<item>> items_list;
@@ -2018,7 +1998,7 @@ void construct::done_deconstruct( const tripoint_bub_ms &p )
         const furn_t &f = here.furn( p ).obj();
         if( !f.deconstruct.can_do ) {
             add_msg( m_info, _( "That %s can not be disassembled!" ), f.name() );
-            return;
+            return false;
         }
         if( f.active ) {
             g->u.practice( skill_electronics, 20, 4 );
@@ -2041,13 +2021,13 @@ void construct::done_deconstruct( const tripoint_bub_ms &p )
         const ter_t &t = here.ter( p ).obj();
         if( !t.deconstruct.can_do ) {
             add_msg( _( "That %s can not be disassembled!" ), t.name() );
-            return;
+            return false;
         }
         if( t.deconstruct.deconstruct_above ) {
             const tripoint_bub_ms top = p + tripoint_rel_ms::above();
             if( here.has_furn( top ) ) {
                 add_msg( _( "That %s can not be disassembled, since there is furniture above it." ), t.name() );
-                return;
+                return false;
             }
             done_deconstruct( top );
         }
@@ -2078,6 +2058,7 @@ void construct::done_deconstruct( const tripoint_bub_ms &p )
             debugmsg( "No space to displace items from construction finishing" );
         }
     }
+    return true;
 }
 
 static void unroll_digging( const int numer_of_2x4s )
@@ -2089,15 +2070,10 @@ static void unroll_digging( const int numer_of_2x4s )
     here.spawn_item( g->u.bub_pos(), itype_2x4, numer_of_2x4s );
 }
 
-void construct::done_digormine_stair( const tripoint_bub_ms &p, bool dig )
+bool construct::done_digormine_stair( const tripoint_bub_ms &p, bool dig )
 {
     map &here = get_map();
-    const auto abs_pos = here.bub_to_abs( p );
-    const auto pos_sm = project_to<coords::sm>( abs_pos );
-    tinymap tmpmap;
-    tmpmap.load( pos_sm + tripoint_rel_sm::below(), false );
-    const auto local_tmp = tmpmap.abs_to_bub( abs_pos );
-
+    const auto below = p + tripoint_rel_ms::below();
     bool dig_muts = g->u.has_trait( trait_PAINRESIST_TROGLO ) || g->u.has_trait( trait_STOCKY_TROGLO );
 
     int no_mut_penalty = dig_muts ? 10 : 0;
@@ -2106,7 +2082,7 @@ void construct::done_digormine_stair( const tripoint_bub_ms &p, bool dig )
     g->u.mod_thirst( 5 + mine_penalty + no_mut_penalty );
     g->u.mod_fatigue( 10 + mine_penalty + no_mut_penalty );
 
-    if( tmpmap.ter( local_tmp ) == t_lava ) {
+    if( here.ter( below ) == t_lava ) {
         if( !( query_yn( _( "The rock feels much warmer than normal.  Proceed?" ) ) ) ) {
             here.ter_set( p, t_pit ); // You dug down a bit before detecting the problem
             unroll_digging( dig ? 8 : 12 );
@@ -2116,10 +2092,10 @@ void construct::done_digormine_stair( const tripoint_bub_ms &p, bool dig )
             here.ter_set( p, t_open_air );
         }
 
-        return;
+        return false;
     }
 
-    bool impassable = tmpmap.impassable( local_tmp );
+    bool impassable = here.impassable( below );
     if( !impassable ) {
         add_msg( _( "You dig into a preexisting space, and improvise a ladder." ) );
     } else if( dig ) {
@@ -2129,34 +2105,32 @@ void construct::done_digormine_stair( const tripoint_bub_ms &p, bool dig )
     }
     here.ter_set( p, t_stairs_down ); // There's the top half
     // Again, need to use submap-local coordinates.
-    tmpmap.ter_set( local_tmp, impassable ? t_stairs_up : t_ladder_up ); // and there's the bottom half.
+    here.ter_set( p + tripoint_rel_ms::below(),
+                  impassable ? t_stairs_up : t_ladder_up ); // and there's the bottom half.
     // And save to the center coordinate of the current active map.
+    return true;
 }
 
-void construct::done_dig_stair( const tripoint_bub_ms &p )
+bool construct::done_dig_stair( const tripoint_bub_ms &p )
 {
-    done_digormine_stair( p, true );
+    return done_digormine_stair( p, true );
 }
 
-void construct::done_mine_downstair( const tripoint_bub_ms &p )
+bool construct::done_mine_downstair( const tripoint_bub_ms &p )
 {
-    done_digormine_stair( p, false );
+    return done_digormine_stair( p, false );
 }
 
-void construct::done_mine_upstair( const tripoint_bub_ms &p )
+bool construct::done_mine_upstair( const tripoint_bub_ms &p )
 {
     map &here = get_map();
-    const auto abs_pos = here.bub_to_abs( p );
-    const auto pos_sm = project_to<coords::sm>( abs_pos );
-    tinymap tmpmap;
-    tmpmap.load( pos_sm + tripoint_rel_sm::above(), false );
-    const auto local_tmp = tmpmap.abs_to_bub( abs_pos );
+    const auto above = p + tripoint_rel_ms::above();
 
-    if( tmpmap.ter( local_tmp ) == t_lava ) {
-        here.ter_set( p.xy(), t_rock_floor ); // You dug a bit before discovering the problem
+    if( here.ter( above ) == t_lava ) {
+        here.ter_set( p, t_rock_floor ); // You dug a bit before discovering the problem
         add_msg( m_warning, _( "The rock overhead feels hot.  You decide *not* to mine magma." ) );
         unroll_digging( 12 );
-        return;
+        return false;
     }
 
     static const std::set<ter_id> liquids = {{
@@ -2164,11 +2138,11 @@ void construct::done_mine_upstair( const tripoint_bub_ms &p )
         }
     };
 
-    if( liquids.contains( tmpmap.ter( local_tmp ) ) ) {
-        here.ter_set( p.xy(), t_rock_floor ); // You dug a bit before discovering the problem
+    if( liquids.contains( here.ter( above ) ) ) {
+        here.ter_set( p, t_rock_floor ); // You dug a bit before discovering the problem
         add_msg( m_warning, _( "The rock above is rather damp.  You decide *not* to mine water." ) );
         unroll_digging( 12 );
-        return;
+        return false;
     }
 
     bool dig_muts = g->u.has_trait( trait_PAINRESIST_TROGLO ) || g->u.has_trait( trait_STOCKY_TROGLO );
@@ -2179,20 +2153,22 @@ void construct::done_mine_upstair( const tripoint_bub_ms &p )
     g->u.mod_fatigue( 25 + no_mut_penalty );
 
     add_msg( _( "You drill out a passage, heading for the surface." ) );
-    here.ter_set( p.xy(), t_stairs_up ); // There's the bottom half
+    here.ter_set( p, t_stairs_up ); // There's the bottom half
     // We need to write to submap-local coordinates.
     // TODO: Add roof above
-    tmpmap.ter_set( local_tmp, t_stairs_down ); // and there's the top half.
+    here.ter_set( above, t_stairs_down ); // and there's the top half.
+    return true;
 }
 
-void construct::done_wood_stairs( const tripoint_bub_ms &p )
+bool construct::done_wood_stairs( const tripoint_bub_ms &p )
 {
     const tripoint_bub_ms top = p + tripoint_rel_ms::above();
     // TODO: Add roof above
     get_map().ter_set( top, ter_id( "t_wood_stairs_down" ) );
+    return true;
 }
 
-void construct::done_window_curtains( const tripoint_bub_ms & )
+bool construct::done_window_curtains( const tripoint_bub_ms & )
 {
     map &here = get_map();
     // copied from iexamine::curtains
@@ -2202,9 +2178,10 @@ void construct::done_window_curtains( const tripoint_bub_ms & )
     here.spawn_item( g->u.bub_pos(), itype_string_36 );
     g->u.add_msg_if_player(
         _( "After boarding up the window the curtains and curtain rod are left." ) );
+    return true;
 }
 
-void construct::done_extract_maybe_revert_to_dirt( const tripoint_bub_ms &p )
+bool construct::done_extract_maybe_revert_to_dirt( const tripoint_bub_ms &p )
 {
     map &here = get_map();
     if( one_in( 10 ) ) {
@@ -2219,28 +2196,33 @@ void construct::done_extract_maybe_revert_to_dirt( const tripoint_bub_ms &p )
         // Fall through to an undefined material.
         add_msg( _( "You gather some materials." ) );
     }
+    return true;
 }
 
-void construct::done_mark_firewood( const tripoint_bub_ms &p )
+bool construct::done_mark_firewood( const tripoint_bub_ms &p )
 {
     get_map().trap_set( p, tr_firewood_source );
+    return true;
 }
 
-void construct::done_mark_practice_target( const tripoint_bub_ms &p )
+bool construct::done_mark_practice_target( const tripoint_bub_ms &p )
 {
     get_map().trap_set( p, tr_practice_target );
+    return true;
 }
 
-void construct::done_ramp_low( const tripoint_bub_ms &p )
+bool construct::done_ramp_low( const tripoint_bub_ms &p )
 {
     const tripoint_bub_ms top = p + tripoint_rel_ms::above();
     get_map().ter_set( top, ter_id( "t_ramp_down_low" ) );
+    return true;
 }
 
-void construct::done_ramp_high( const tripoint_bub_ms &p )
+bool construct::done_ramp_high( const tripoint_bub_ms &p )
 {
     const tripoint_bub_ms top = p + tripoint_rel_ms::above();
     get_map().ter_set( top, ter_id( "t_ramp_down_high" ) );
+    return true;
 }
 
 void construct::failure_standard( const tripoint_bub_ms & )
@@ -2308,7 +2290,7 @@ void construction::load( const JsonObject &jo, const std::string &/*src*/ )
             { "check_ceiling", construct::check_ceiling },
         }
     };
-    static const std::map<std::string, std::function<void( const tripoint_bub_ms & )>> post_special_map
+    static const std::map<std::string, std::function<bool( const tripoint_bub_ms & )>> post_special_map
     = { {
             { "", construct::done_nothing },
             { "done_trunk_plank", construct::done_trunk_plank },
@@ -2421,8 +2403,7 @@ void construction::finalize()
     }
     if( vehicle_start ) {
         std::vector<item_comp> frame_items;
-        for( const auto &e : vpart_info::all() ) {
-            const vpart_info &vp = e.second;
+        for( const auto &vp : vpart_info::get_all() ) {
             if( !vp.has_flag( flag_INITIAL_PART ) ) {
                 continue;
             }
@@ -2453,6 +2434,21 @@ void construction::finalize()
 
     requirement_data::save_requirement( requirements_, requirements );
     reqs_using.clear();
+    bool did_migrate = false;
+    if( pre_terrain.str().starts_with( "f_" ) ) {
+        pre_furniture = furn_str_id( pre_terrain.str() );
+        pre_terrain = ter_str_id();
+        did_migrate = true;
+    }
+    if( post_terrain.str().starts_with( "f_" ) ) {
+        post_furniture = furn_str_id( post_terrain.str() );
+        post_terrain = ter_str_id();
+        did_migrate = true;
+    }
+    if( did_migrate && json_report_strict ) {
+        debugmsg( "Construction '%s' uses pre_/post_terrain to set furniture id.  Use pre_/post_furniture instead.",
+                  id );
+    }
 }
 
 float construction::time_scale() const
@@ -2463,7 +2459,9 @@ float construction::time_scale() const
     } else {
         // this is hacky, but the player or their followers should only be the ones to ever construct currently.
         return ( get_option<int>( "CONSTRUCTION_SCALING" ) / 100.0f ) /
-               get_player_character().mutation_value( "construction_speed_modifier" );
+               get_player_character().mutation_value( "construction_speed_modifier" ) /
+               ( 1.0 + get_player_character().bonus_from_enchantments( 1.0,
+                       enchantment_value_id( "CONSTRUCTION_SPEED_CON" ) ) );
     }
 }
 

@@ -7,7 +7,7 @@
     "name": { "str": "M74 rocket" },
     "symbol": "=",
     "color": "dark_gray",
-    "description": "66mm incendiary rockets used in the M202 FLASH rocket launcher.  Their warheads are filled with a thickened pyrophoric agent, which burns at 2200 degrees Fahrenheit.",
+    "description": "66mm incendiary rockets used in the M202 FLASH rocket launcher.  Their warheads are filled with a thickened pyrophoric agent, which burns at 2200 degrees Fahrenheit.  Dangerous to use at close range.",
     "material": [ "steel", "powder" ],
     "volume": "2 L",
     "price_postapoc": "80 USD",
@@ -18,7 +18,8 @@
     "dispersion": 150,
     "recoil": 150,
     "count": 4,
-    "loudness": 60,
+    "loudness": 90,
+    "speed": 200,
     "effects": [ "COOKOFF", "PYROPHORIC", "TRAIL", "NEVER_MISFIRES", "NO_PENETRATE_OBSTACLES" ]
   },
   {
@@ -34,11 +35,13 @@
     "price_postapoc": "80 USD",
     "weight": "2100 g",
     "ammo_type": "66mm",
-    "damage": { "damage_type": "bullet", "amount": 150, "armor_multiplier": 0.1 },
+    "damage": { "damage_type": "bullet", "amount": 650, "armor_multiplier": 0.1 },
     "range": 80,
+    "arming_distance": 2,
     "dispersion": 30,
     "recoil": 225,
-    "loudness": 75,
-    "effects": [ "COOKOFF", "EXPLOSIVE_BIG", "TRAIL", "NO_PENETRATE_OBSTACLES" ]
+    "loudness": 90,
+    "speed": 200,
+    "effects": [ "COOKOFF", "AMMO_66MM_HEAT", "TRAIL", "NO_PENETRATE_OBSTACLES" ]
   }
 ]

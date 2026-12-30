@@ -25,15 +25,18 @@
 #include "json.h"
 #include "options.h"
 #include "output.h"
-#include "path_info.h"
+#include "utils/path_info.h"
 #include "popup.h"
-#include "string_formatter.h"
+#include "profile.h"
+#include "replay/replay.h"
+#include "utils/string_formatter.h"
 #include "string_input_popup.h"
-#include "string_utils.h"
+#include "utils/string_utils.h"
 #include "translations.h"
 #include "ui_manager.h"
 #include "color.h"
-#include "point.h"
+#include "math/point.h"
+#include "utils/json_files.h"
 
 using std::min; // from <algorithm>
 using std::max;
@@ -117,7 +120,7 @@ void input_manager::init()
     reset_timeout();
 
     // recursively load all keybindings from the data/raw directory
-    for( const auto &file : get_files_from_path( ".json", PATH_INFO::keybindingsdir(), true, true ) ) {
+    for( const auto &file : get_json_files( PATH_INFO::keybindingsdir() ) ) {
         try {
             load( file, false );
         } catch( const JsonError &err ) {
@@ -928,6 +931,7 @@ const std::string &input_context::handle_input()
 
 const std::string &input_context::handle_input( const int timeout )
 {
+    ZoneScopedN( "input_context_handle_input" );
     const auto old_timeout = inp_mngr.get_timeout();
     if( timeout >= 0 ) {
         inp_mngr.set_timeout( timeout );
@@ -935,16 +939,23 @@ const std::string &input_context::handle_input( const int timeout )
     next_action.type = input_event_t::error;
     const std::string *result = &CATA_ERROR;
     while( true ) {
-        next_action = inp_mngr.get_input_event();
+        {
+            ZoneScopedN( "input_context_get_input_event" );
+            next_action = inp_mngr.get_input_event();
+        }
         if( next_action.type == input_event_t::timeout ) {
             result = &TIMEOUT;
             break;
         }
 
-        const std::string &action = input_to_action( next_action );
+        const auto &action = [&]() -> const std::string & {
+            ZoneScopedN( "input_context_input_to_action" );
+            return input_to_action( next_action );
+        }();
 
         // Special help action
         if( action == "HELP_KEYBINDINGS" ) {
+            ZoneScopedN( "input_context_help_keybindings" );
             inp_mngr.reset_timeout();
             display_menu();
             inp_mngr.set_timeout( timeout );
@@ -1443,6 +1454,20 @@ input_event input_context::get_raw_input()
 int input_manager::get_previously_pressed_key() const
 {
     return previously_pressed_key;
+}
+
+auto input_manager::get_input_event() -> input_event
+{
+    const auto event = replay::input( [this] { return read_input_event(); } );
+    previously_pressed_key = 0;
+    if( event.type == input_event_t::keyboard ) {
+        // Store the code point of the key. ncurses puts only the first byte of a multi-byte key in
+        // the sequence, so read the code point from the text.
+        const auto code_point = event.text.empty() ? UNKNOWN_UNICODE : UTF8_getch( event.text );
+        previously_pressed_key = code_point != UNKNOWN_UNICODE ? static_cast<int>( code_point ) :
+                                 event.get_first_input();
+    }
+    return event;
 }
 
 void input_manager::wait_for_any_key()

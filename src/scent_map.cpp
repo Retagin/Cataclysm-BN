@@ -1,11 +1,6 @@
 #include "scent_map.h"
 
-#include <algorithm>
-#include <cassert>
-#include <cstdlib>
-#include <span>
-
-#include "assign.h"
+#include "utils/assign.h"
 #include "cached_options.h"
 #include "calendar.h"
 #include "color.h"
@@ -13,15 +8,21 @@
 #include "cursesdef.h"
 #include "debug.h"
 #include "game.h"
-#include "generic_factory.h"
-#include "map.h"
-#include "mapbuffer.h"
+#include "utils/generic_factory.h"
+#include "map/map.h"
+#include "map/mapbuffer.h"
+#include "map/submap.h"
 #include "options.h"
 #include "output.h"
 #include "profile.h"
-#include "string_id.h"
-#include "submap.h"
+#include "utils/string_id.h"
 #include "thread_pool.h"
+
+#include <algorithm>
+#include <cassert>
+#include <cstdlib>
+#include <span>
+#include "type_id_implement.h"
 
 static constexpr int SCENT_RADIUS = 40;
 
@@ -87,7 +88,7 @@ auto scent_map::raw_scent_set( int x, int y, int z, int value ) -> void
 void scent_map::reset()
 {
     // Clear scent from all loaded submaps across every dimension.
-    MAPBUFFER_REGISTRY.for_each( []( const std::string &, mapbuffer & buf ) {
+    MAPBUFFER_REGISTRY.for_each( []( const dimension_id &, mapbuffer & buf ) {
         std::ranges::for_each( buf, []( auto & entry ) {
             auto &[raw_pos, sm_ptr] = entry;
             if( sm_ptr && !sm_ptr->is_uniform ) {
@@ -105,9 +106,9 @@ void scent_map::decay()
     ZoneScopedN( "scent_map::decay" );
     // Decay scent on tracked submaps across every dimension within scent z-range.
     // Called during precipitation, so rain washes away scent globally.
-    // Only submaps registered in scent_submaps_ are visited — no mapbuffer scan needed.
+    // Only submaps registered in scent_submaps_ are visited; no mapbuffer scan needed.
     const int levz = gm.get_levz();
-    MAPBUFFER_REGISTRY.for_each( [&]( const std::string & dim_id, mapbuffer & buf ) {
+    MAPBUFFER_REGISTRY.for_each( [&]( const dimension_id & dim_id, mapbuffer & buf ) {
         auto dim_it = scent_submaps_.find( dim_id );
         if( dim_it == scent_submaps_.end() ) {
             return;
@@ -147,8 +148,13 @@ void scent_map::draw( const catacurses::window &win, const int div,
 
 int scent_map::get( const tripoint_bub_ms &p ) const
 {
-    if( inbounds( p ) && raw_scent_at( p.x(), p.y(), p.z() ) > 0 ) {
-        return get_unsafe( p );
+    if( !inbounds( p ) ) {
+        return 0;
+    }
+
+    const auto raw_scent = raw_scent_at( p.x(), p.y(), p.z() );
+    if( raw_scent > 0 ) {
+        return raw_scent - std::abs( gm.get_levz() - p.z() );
     }
     return 0;
 }
@@ -195,7 +201,8 @@ bool scent_map::inbounds( const tripoint_bub_ms &p ) const
         return false;
     }
     // Check bound dimension's mapbuffer — any loaded submap is accessible.
-    const auto abs_sm = m_.bub_to_abs( project_to<coords::sm>( p ) );
+    const auto local_sm = project_to<coords::sm>( p );
+    const auto abs_sm = map_local_to_abs( m_, local_sm );
     return MAPBUFFER_REGISTRY.get( m_.get_bound_dimension() ).lookup_submap_in_memory(
                abs_sm ) != nullptr;
 }
@@ -245,8 +252,9 @@ void scent_map::update( const tripoint_bub_ms &center, map &m )
     const int scentmap_maxy = center.y() + SCENT_RADIUS;
 
     // The new scent flag searching function. Should be wayyy faster than the old one.
-    m.scent_blockers( scent_transfer, st_sy, point_bub_ms( scentmap_minx - 1, scentmap_miny - 1 ),
-                      point_bub_ms( scentmap_maxx + 1, scentmap_maxy + 1 ) );
+    m.scent_blockers( scent_transfer, st_sy,
+                      tripoint_bub_ms( scentmap_minx - 1, scentmap_miny - 1, center.z() ),
+                      tripoint_bub_ms( scentmap_maxx + 1, scentmap_maxy + 1, center.z() ) );
 
     for( int x = 0; x < SCENT_RADIUS * 2 + 3; ++x ) {
         sum_3_scent_y[0][x] = 0;
@@ -476,25 +484,10 @@ void scent_map::deserialize( const std::string &data, bool is_type )
 
 namespace
 {
-generic_factory<scent_type> scent_factory( "scent_type" );
+generic_factory<scent_type> scent_factory( "Scent types", "scent_type" );
 } // namespace
 
-template<>
-const scent_type &string_id<scent_type>::obj() const
-{
-    return scent_factory.obj( *this );
-}
-
-template<>
-bool string_id<scent_type>::is_valid() const
-{
-    return scent_factory.is_valid( *this );
-}
-
-void scent_type::load_scent_type( const JsonObject &jo, const std::string &src )
-{
-    scent_factory.load( jo, src );
-}
+IMPLEMENT_STRING_AND_INT_IDS( scent_type, scent_factory );
 
 void scent_type::load( const JsonObject &jo, const std::string & )
 {
@@ -507,19 +500,12 @@ const std::vector<scent_type> &scent_type::get_all()
     return scent_factory.get_all();
 }
 
-void scent_type::check_scent_consistency()
+void scent_type::check() const
 {
-    for( const scent_type &styp : get_all() ) {
-        for( const species_id &spe : styp.receptive_species ) {
-            if( !spe.is_valid() ) {
-                debugmsg( "scent_type %s has invalid species_id %s in receptive_species", styp.id.c_str(),
-                          spe.c_str() );
-            }
+    for( const species_id &spe : receptive_species ) {
+        if( !spe.is_valid() ) {
+            debugmsg( "scent_type %s has invalid species_id %s in receptive_species", id.c_str(),
+                      spe.c_str() );
         }
     }
-}
-
-void scent_type::reset()
-{
-    scent_factory.reset();
 }

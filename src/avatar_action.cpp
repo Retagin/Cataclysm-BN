@@ -1,30 +1,23 @@
 #include "avatar_action.h"
 
-#include <algorithm>
-#include <climits>
-#include <cstdlib>
-#include <map>
-#include <memory>
-#include <ostream>
-#include <set>
-#include <string>
-#include <utility>
-#include <vector>
-#include <numeric>
-
 #include "action.h"
 #include "activity_actor_definitions.h"
 #include "avatar.h"
 #include "avatar_functions.h"
-#include "bodypart.h"
+#include "game/bodypart.h"
 #include "calendar.h"
+#if defined(TILES)
+#include "cata_tiles.h"
+#endif
 #include "character.h"
 #include "character_functions.h"
 #include "character_martial_arts.h"
 #include "character_turn.h"
 #include "creature.h"
+#include "creature_throw.h"
 #include "cursesdef.h"
 #include "debug.h"
+#include "effect.h"
 #include "enums.h"
 #include "flag.h"
 #include "game.h"
@@ -34,15 +27,17 @@
 #include "int_id.h"
 #include "inventory.h"
 #include "item.h"
-#include "item_functions.h"
 #include "item_contents.h"
-#include "iuse_actor.h"
+#include "item_functions.h"
 #include "itype.h"
-#include "line.h"
-#include "map.h"
+#include "iuse_actor.h"
+#include "map/cargo_or_ground.h"
+#include "math/line.h"
+#include "map/map.h"
+#include "map/mapdata.h"
 #include "map_iterator.h"
-#include "mapdata.h"
 #include "math_defines.h"
+#include "melee.h"
 #include "messages.h"
 #include "monster.h"
 #include "mtype.h"
@@ -50,23 +45,158 @@
 #include "options.h"
 #include "output.h"
 #include "player_activity.h"
+#include "profile.h"
 #include "projectile.h"
 #include "ranged.h"
+#include "reload/reload.h"
+#include "reload/reload_ui.h"
 #include "ret_val.h"
 #include "rng.h"
-#include "string_formatter.h"
+#include "sdltiles.h"
+#include "utils/string_formatter.h"
 #include "translations.h"
 #include "type_id.h"
+#include "utils/pit_trap_helpers.h"
 #include "value_ptr.h"
-#include "veh_type.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_grab.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vehicle_throw.h"
+#include "vehicle/vpart_position.h"
+
+#include <algorithm>
+#include <climits>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <numeric>
+#include <ostream>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 class player;
 
+namespace
+{
+
+auto try_shove_grabbed_vehicle( avatar &you ) -> bool
+{
+    namespace ranges = std::ranges;
+
+    if( you.get_grab_type() != OBJECT_VEHICLE || you.grab_point == tripoint_rel_ms::zero() ) {
+        return false;
+    }
+
+    auto grabbed_vehicle_target = vehicle_grab_target_at( get_map(), you.bub_pos() + you.grab_point );
+    if( !grabbed_vehicle_target ) {
+        add_msg( m_info, _( "No vehicle at grabbed point." ) );
+        you.grab( OBJECT_NONE );
+        return true;
+    }
+
+    auto &veh = grabbed_vehicle_target->vp.vehicle();
+    if( !veh.handle_potential_theft( you ) ) {
+        return true;
+    }
+
+    const auto shove_strength = character_funcs::get_lift_strength_with_helpers( you );
+    const auto effective_shove_strength = vehicle_throw::effective_throw_strength( you.get_size(),
+                                          shove_strength );
+    const auto shove_strength_req = vehicle_throw::strength_requirement( veh );
+    if( effective_shove_strength < shove_strength_req ) {
+        if( shove_strength >= shove_strength_req ) {
+            add_msg( m_bad, _( "You're too small to get enough leverage to shove the %s." ), veh.name );
+        } else {
+            add_msg( m_bad, _( "You lack the strength to shove the %s." ), veh.name );
+        }
+        you.mod_moves( -100 );
+        return true;
+    }
+
+    const auto shove_range = vehicle_throw::throw_range( effective_shove_strength, shove_strength_req );
+    const auto grabbed_part_pos = grabbed_vehicle_target->pos;
+    const auto trajectory = target_handler::mode_throw_vehicle( you, grabbed_part_pos, shove_range );
+    if( trajectory.empty() ) {
+        return true;
+    }
+    if( ranges::any_of( trajectory, [&]( const tripoint_bub_ms & target_pos ) {
+    return target_pos.z() != grabbed_part_pos.z();
+    } ) ) {
+        add_msg( m_info, _( "You can't shove the %s vertically." ), veh.name );
+        return true;
+    }
+    if( ranges::find( trajectory, you.bub_pos() ) != trajectory.end() ) {
+        add_msg( m_info, _( "You can only shove the %s away from yourself." ), veh.name );
+        return true;
+    }
+
+    const auto grabbed_part_index = static_cast<int>( grabbed_vehicle_target->vp.part_index() );
+    const auto shove_velocity = vehicle_throw::shove_velocity( effective_shove_strength,
+                                shove_strength_req );
+    auto moved = false;
+    for( const auto &target_pos : trajectory ) {
+        if( !is_in_reality_bubble_bounds( target_pos ) ) {
+            break;
+        }
+        const auto current_part_pos = veh.bub_part_location( grabbed_part_index );
+        if( target_pos == current_part_pos ) {
+            continue;
+        }
+        const auto shove_delta = tripoint_rel_ms(
+                                     std::clamp( target_pos.x() - current_part_pos.x(), -1, 1 ),
+                                     std::clamp( target_pos.y() - current_part_pos.y(), -1, 1 ),
+                                     std::clamp( target_pos.z() - current_part_pos.z(), -1, 1 ) );
+        if( shove_delta == tripoint_rel_ms::zero() ) {
+            continue;
+        }
+
+        veh.skidding = true;
+        veh.velocity = shove_velocity;
+        if( shove_delta.z() != 0 ) {
+            veh.vertical_velocity = shove_delta.z() < 0 ? -shove_velocity : shove_velocity;
+        }
+
+        vehicle *const moved_vehicle = get_map().move_vehicle( veh, shove_delta, veh.face );
+        if( moved_vehicle == nullptr || moved_vehicle->bub_part_location( grabbed_part_index ) ==
+            current_part_pos ) {
+            break;
+        }
+        moved = true;
+    }
+
+    if( !moved ) {
+        veh.vertical_velocity = 0;
+        veh.stop();
+        add_msg( m_info, _( "The %s won't budge." ), veh.name );
+        you.mod_moves( -100 );
+        return true;
+    }
+
+    veh.vertical_velocity = 0;
+    veh.stop();
+
+    add_msg( _( "You shove the %s away from you." ), veh.name );
+    you.mod_moves( -100 - 25 * std::max( 0, shove_range - 1 ) );
+    you.mod_stamina( -100 - 25 * std::max( 0, shove_range - 1 ) );
+    you.grab( OBJECT_NONE );
+    return true;
+}
+
+auto melee_attack_from_movement( avatar &you, Creature &target ) -> void
+{
+    avatar_action::melee_attack_while_handling_manual_combat_mode( you, target );
+}
+
+} // namespace
+
 static const efftype_id effect_amigara( "amigara" );
 static const efftype_id effect_glowing( "glowing" );
+static const efftype_id effect_grabbed( "grabbed" );
+static const efftype_id effect_grabbing( "grabbing" );
+static const efftype_id effect_downed( "downed" );
 static const efftype_id effect_harnessed( "harnessed" );
 static const efftype_id effect_hit_by_player( "hit_by_player" );
 static const efftype_id effect_onfire( "onfire" );
@@ -80,13 +210,16 @@ static const itype_id itype_swim_fins( "swim_fins" );
 static const itype_id itype_underbrush( "underbrush" );
 
 static const skill_id skill_swimming( "swimming" );
+static const skill_id skill_throw( "throw" );
+static const skill_id skill_unarmed( "unarmed" );
 
 static const trait_id trait_BRAWLER( "BRAWLER" );
 static const trait_id trait_GUNSHY( "GUNSHY" );
+static const trait_id trait_GUNNUT( "GUNNUT" );
 static const trait_id trait_BURROW( "BURROW" );
-static const trait_id trait_GRAZER( "GRAZER" );
-static const trait_id trait_RUMINANT( "RUMINANT" );
 static const trait_id trait_SHELL2( "SHELL2" );
+
+static const auto weapon_cat_PNEUMATIC = weapon_category_id( "PNEUMATIC" );
 
 static const std::string flag_RAMP_END( "RAMP_END" );
 static const std::string flag_SWIMMABLE( "SWIMMABLE" );
@@ -94,10 +227,152 @@ static const std::string flag_LADDER( "LADDER" );
 
 static const trait_flag_str_id trait_flag_MUTATION_SWIM( "MUTATION_SWIM" );
 
+static const enchantment_value_id ench_val_REACH_RANGE_UNARMED( "REACH_RANGE_UNARMED" );
+
+static const enchantment_flag_id ench_flag_EAT_PLANT( "EAT_PLANT" );
+static const enchantment_flag_id ench_flag_EAT_BUSH( "EAT_BUSH" );
+
+namespace
+{
+
+auto find_grabbed_creature( const avatar &you ) -> Creature *
+{
+    if( !you.has_effect( effect_grabbing ) ) {
+        return nullptr;
+    }
+
+    for( const auto &p : get_map().points_in_radius( you.bub_pos(), 1 ) ) {
+        Creature *const target = g->critter_at<Creature>( p, true );
+        if( target != nullptr && target != &you && target->has_effect( effect_grabbed ) ) {
+            return target;
+        }
+    }
+
+    return nullptr;
+}
+
+auto throw_message( const float throwforce, const std::string &target_name ) -> std::string
+{
+    if( throwforce >= 60.0f ) {
+        return string_format( _( "You send %s flying!" ), target_name );
+    }
+
+    auto action = std::string {};
+    if( throwforce < 30.0f ) {
+        action = _( "shove" );
+    } else if( throwforce < 40.0f ) {
+        action = _( "throw" );
+    } else {
+        action = _( "hurl" );
+    }
+    return string_format( _( "You %1$s %2$s!" ), action, target_name );
+}
+
+auto apply_thrown_creature_downed_effect( Creature &target ) -> void
+{
+    if( target.is_dead_state() || target.is_immune_effect( effect_downed ) ) {
+        return;
+    }
+    const auto *const mon = target.as_monster();
+    if( mon != nullptr && mon->flies() ) {
+        return;
+    }
+    if( target.has_effect( effect_downed ) ) {
+        auto &downed = target.get_effect( effect_downed );
+        if( downed.get_duration() < creature_throw::thrown_creature_downed_duration ) {
+            downed.set_duration( creature_throw::thrown_creature_downed_duration );
+        }
+        return;
+    }
+    target.add_effect( effect_downed, creature_throw::thrown_creature_downed_duration );
+}
+
+auto throw_grabbed_creature( avatar &you ) -> bool
+{
+    Creature *const target = find_grabbed_creature( you );
+    if( target == nullptr ) {
+        if( you.has_effect( effect_grabbing ) ) {
+            you.remove_effect( effect_grabbing );
+        }
+        return false;
+    }
+
+    const auto target_size = target->get_size();
+    const auto avatar_size = you.get_size();
+    const auto target_size_value = static_cast<int>( target_size );
+    const auto avatar_size_value = static_cast<int>( avatar_size );
+    const auto throw_strength = character_funcs::get_lift_strength( you );
+    if( !creature_throw::can_throw_grabbed_creature_size( avatar_size, throw_strength, target_size ) ) {
+        if( target_size_value > avatar_size_value ) {
+            add_msg( m_info, _( "You can't throw %s; %s is too large." ), target->disp_name(),
+                     target->disp_name() );
+        } else {
+            add_msg( m_info, _( "You can't muster the strength to throw %s." ), target->disp_name() );
+        }
+        return true;
+    }
+
+    const auto stamina_factor = std::max( 0.25f,
+                                          static_cast<float>( you.get_stamina() ) / you.get_stamina_max() );
+    auto throwforce = ( throw_strength * ( 1.1f + stamina_factor ) +
+                        you.get_skill_level( skill_unarmed ) * 2 +
+                        you.get_skill_level( skill_throw ) / 4.0f +
+                        avatar_size_value - target_size_value ) * 2.0f;
+
+    if( get_map().has_flag( TFLAG_DEEP_WATER, target->bub_pos() ) ) {
+        throwforce *= 0.25f;
+    }
+
+    const auto range = static_cast<int>( throwforce / 10.0f );
+    if( range < 1 ) {
+        add_msg( m_info, _( "You can't muster the strength to throw %s." ), target->disp_name() );
+        return true;
+    }
+    if( you.get_stamina() < you.get_stamina_max() / 10 ) {
+        add_msg( m_info, _( "You're too exhausted to throw %s." ), target->disp_name() );
+        return true;
+    }
+
+    const target_handler::trajectory trajectory = target_handler::mode_throw_creature( you, *target,
+            range );
+    if( trajectory.empty() ) {
+        return true;
+    }
+
+    if( npc *const npc_ = target->as_npc();
+        npc_ != nullptr && !npc_->is_enemy() && throwforce > 24.0f &&
+        !query_yn( _( "This will probably make %s angry.  Continue?" ), npc_->disp_name() ) ) {
+        return true;
+    }
+
+    const auto distance = std::max( 1, rl_dist( target->bub_pos(), trajectory.back() ) );
+    const auto fling_velocity = creature_throw::grabbed_throw_velocity( distance );
+    const units::angle target_angle = coord_to_angle( target->bub_pos(), trajectory.back() );
+
+    target->remove_effect( effect_grabbed );
+    you.remove_effect( effect_grabbing );
+    you.mod_moves( -100 );
+    you.mod_stamina( -creature_throw::grabbed_stamina_cost( fling_velocity ) );
+
+    if( npc *const npc_ = target->as_npc(); npc_ != nullptr && fling_velocity > 24.0f ) {
+        npc_->make_angry();
+    } else if( monster *const mon = target->as_monster(); mon != nullptr && mon->friendly == 0 ) {
+        mon->on_hit( &you, body_part_torso.id(), nullptr, false );
+    }
+
+    add_msg( throw_message( fling_velocity, target->disp_name() ) );
+    g->fling_creature( target, target_angle, fling_velocity );
+    apply_thrown_creature_downed_effect( *target );
+    return true;
+}
+
+} // namespace
+
 #define dbg(x) DebugLog((x), DC::SDL)
 
 bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
 {
+    ZoneScopedN( "avatar_action_move" );
     if( ( !g->check_safe_mode_allowed() ) || you.has_active_mutation( trait_SHELL2 ) ) {
         if( you.has_active_mutation( trait_SHELL2 ) ) {
             add_msg( m_warning, _( "You can't move while in your shell.  Deactivate it to go mobile." ) );
@@ -228,6 +503,7 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
     }
 
     if( you.has_effect( effect_amigara ) ) {
+        ZoneScopedN( "avatar_move_amigara_check" );
         int curdist = INT_MAX;
         int newdist = INT_MAX;
         const auto minp = tripoint_bub_ms( 0, 0, you.bub_pos().z() );
@@ -260,7 +536,9 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
         attacking = true;
     }
 
-    if( !you.move_effects( attacking ) ) {
+    const auto skip_pit_escape = pit_trap_helpers::skips_pit_escape_check( m.tr_at( you.bub_pos() ),
+                                 m.tr_at( dest_loc ) );
+    if( !you.move_effects( attacking, skip_pit_escape ) ) {
         you.moves -= 100;
         return false;
     }
@@ -301,7 +579,7 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
                 return false;
             }
 
-            you.melee_attack( critter, true );
+            melee_attack_from_movement( you, critter );
             if( critter.is_hallucination() ) {
                 critter.die( &you );
             }
@@ -314,8 +592,16 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
         }
         // Successful displacing is handled (much) later
     }
+    // Shifting grabbed furniture sideways keeps you in place, so an NPC there is not in the way.
+    const auto move_dir = tripoint_rel_ms( ( dest_loc - you.bub_pos() ).xy(), 0 );
+    const auto grab_dir = tripoint_rel_ms( you.grab_point.xy(), 0 );
+    const auto shifting_furniture = you.get_grab_type() == OBJECT_FURNITURE &&
+                                    move_dir != grab_dir && move_dir != -grab_dir &&
+                                    dest_loc.z() == you.bub_pos().z() &&
+                                    m.has_furn( you.bub_pos() + you.grab_point ) &&
+                                    !( m.has_flag( flag_SWIMMABLE, dest_loc ) && m.has_flag( TFLAG_DEEP_WATER, dest_loc ) );
     // If not a monster, maybe there's an NPC there
-    if( npc *const np_ = g->critter_at<npc>( dest_loc ) ) {
+    if( npc *const np_ = g->critter_at<npc>( dest_loc ); np_ && !shifting_furniture ) {
         npc &np = *np_;
         if( you.is_auto_moving() ) {
             add_msg( _( "NPC in the way, Auto-move canceled." ) );
@@ -329,7 +615,7 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
             return false;
         }
 
-        you.melee_attack( np, true );
+        melee_attack_from_movement( you, np );
         np.make_angry();
         return false;
     }
@@ -417,8 +703,11 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
             return true;
         }
 
-        if( g->walk_move( dest_loc, via_ramp ) ) {
-            return true;
+        {
+            ZoneScopedN( "avatar_move_walk_move_vehicle" );
+            if( g->walk_move( dest_loc, via_ramp ) ) {
+                return true;
+            }
         }
     }
 
@@ -454,13 +743,19 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
     if( !is_riding
         && m.has_flag( flag_LADDER, you.bub_pos() )
         && !m.passable( dest_loc )
-        && g->walk_move( dest_loc + tripoint_above ) ) {
-        return true;
+      ) {
+        ZoneScopedN( "avatar_move_walk_move_ladder" );
+        if( g->walk_move( dest_loc + tripoint_above ) ) {
+            return true;
+        }
     }
 
     // Regular Move
-    if( g->walk_move( dest_loc, via_ramp ) ) {
-        return true;
+    {
+        ZoneScopedN( "avatar_move_walk_move" );
+        if( g->walk_move( dest_loc, via_ramp ) ) {
+            return true;
+        }
     }
 
     // Invalid move
@@ -473,19 +768,53 @@ bool avatar_action::move( avatar &you, map &m, const tripoint_rel_ms &d )
             you.moves -= 100;
         }
         // Add to map memory if blind
+        // TODO: make this not ugly by having the rotation and connections without
+        // Also revealing the nearby tiles to the player
         if( you.is_blind() ) {
-            std::string obstacle;
             if( m.veh_at( dest_loc ) ) {
                 char part_mod = 0;
                 const vpart_id &vp_id = m.veh_at( dest_loc )->vehicle().part_id_string( m.veh_at(
                                             dest_loc )->part_index(), false, part_mod );
-                obstacle = "vp_" + vp_id.str();
+                you.memorize_tile( bub_to_abs( dest_loc ), "vp_" + vp_id.str(), 0, 0 );
             } else {
-                obstacle = m.has_furn( dest_loc ) ? m.furn( dest_loc ).id().str() : m.ter(
-                               dest_loc ).id().str();
+                auto subtile = 0;
+                auto rotation = 0;
+                if( m.has_furn( dest_loc ) ) {
+                    auto furn = m.furn( dest_loc );
+                    auto furn_id = furn.id().str();
+#if defined(TILES)
+                    auto connect_group = 0;
+                    if( furn.obj().connects( connect_group ) ) {
+                        tilecontext->get_furn_connect_values( dest_loc, subtile, rotation, connect_group, {} );
+                    } else {
+                        const auto neighborhood_ids = std::array{
+                            static_cast<int>( m.furn( dest_loc + point_south ) ),
+                            static_cast<int>( m.furn( dest_loc + point_east ) ),
+                            static_cast<int>( m.furn( dest_loc + point_west ) ),
+                            static_cast<int>( m.furn( dest_loc + point_north ) )
+                        };
+                        tilecontext->get_tile_values_with_ter( dest_loc, furn.to_i(), neighborhood_ids.data(), subtile,
+                                                               rotation );
+                    }
+#endif
+                    you.memorize_tile( bub_to_abs( dest_loc ), m.furn( dest_loc ).id().str(), 0, 0 );
+                } else {
+                    auto ter = m.ter( dest_loc );
+                    auto ter_id = ter.id().str();
+#if defined(TILES)
+                    auto connect_group = 0;
+                    if( ter.obj().connects( connect_group ) ) {
+                        tilecontext->get_connect_values( dest_loc, subtile, rotation, connect_group, {} );
+                    } else {
+                        // Nothing is invisible -> this way map memory is always oriented correctly
+                        // Note: this does not apply to connects group sadly
+                        tilecontext->get_terrain_orientation( dest_loc, rotation, subtile, {}, {false, false, false, false, false} );
+                    }
+#endif
+                    you.memorize_tile( bub_to_abs( dest_loc ), ter_id, subtile, rotation );
+                    you.memorize_terrain_tile( bub_to_abs( dest_loc ), ter_id, subtile, rotation );
+                }
             }
-            // TODO: Figure out how to make subtile and rotation work right here
-            you.memorize_tile( m.bub_to_abs( dest_loc ), obstacle, 0, 0 );
         }
     } else if( m.ter( dest_loc ) == t_door_locked || m.ter( dest_loc ) == t_door_locked_peep ||
                m.ter( dest_loc ) == t_door_locked_alarm || m.ter( dest_loc ) == t_door_locked_interior ) {
@@ -614,9 +943,8 @@ void avatar_action::swim( map &m, avatar &you, const tripoint_bub_ms &p )
         add_msg( m_good, _( "You are hiding in the %s." ), m.name( p ) );
     }
     you.setpos( p );
-    g->update_map( you );
 
-    cata_event_dispatch::avatar_moves( you, m, bub_to_abs( p ) );
+    cata_event_dispatch::avatar_moves( you, m, you.abs_pos() );
 
     if( m.veh_at( you.bub_pos() ).part_with_feature( VPFLAG_BOARDABLE, true ) ) {
         m.board_vehicle( you.bub_pos(), &you );
@@ -651,10 +979,13 @@ static float rate_critter( const Creature &c )
     return m->type->difficulty;
 }
 
-void avatar_action::autoattack( avatar &you, map &m )
+static auto attack_best_hostile( avatar &you, map &m ) -> void
 {
-    int reach = you.primary_weapon().reach_range( you );
-    std::vector<Creature *> critters = ranged::targetable_creatures( you, reach );
+    const auto reach = you.is_armed() ?
+                       you.primary_weapon().reach_range( you ) :
+                       ( 1 + you.bonus_from_enchantments( 0, ench_val_REACH_RANGE_UNARMED ) );
+
+    auto critters = ranged::targetable_creatures( you, reach );
     critters.erase( std::remove_if( critters.begin(), critters.end(), []( const Creature * c ) {
         if( !c->is_npc() ) {
             return false;
@@ -676,11 +1007,52 @@ void avatar_action::autoattack( avatar &you, map &m )
 
     const auto diff = best.bub_pos() - you.bub_pos();
     if( std::abs( diff.x() ) <= 1 && std::abs( diff.y() ) <= 1 && diff.z() == 0 ) {
-        move( you, m, tripoint_rel_ms( diff.xy(), 0 ) );
+        avatar_action::move( you, m, tripoint_rel_ms( diff.xy(), 0 ) );
         return;
     }
 
     you.reach_attack( best.bub_pos() );
+}
+
+auto avatar_action::autoattack( avatar &you, map &m ) -> void
+{
+    const melee::technique_prompt_suppression_guard suppress_technique_prompt;
+    attack_best_hostile( you, m );
+}
+
+auto avatar_action::handle_melee_action( const melee_action_callback &callback ) -> void
+{
+    if( g->manual_combat_mode ) {
+        callback();
+        return;
+    }
+
+    const melee::technique_prompt_suppression_guard suppress_technique_prompt;
+    callback();
+}
+
+auto avatar_action::melee_attack_while_handling_manual_combat_mode( avatar &you,
+        Creature &target ) -> void
+{
+    if( g->manual_combat_mode ) {
+        you.melee_attack( target, true );
+        return;
+    }
+
+    const melee::technique_prompt_suppression_guard suppress_technique_prompt;
+    you.melee_attack( target, true );
+}
+
+auto avatar_action::toggle_manual_combat_mode() -> void
+{
+    g->manual_combat_mode = !g->manual_combat_mode;
+    add_msg( m_info, g->manual_combat_mode ? _( "Manual combat mode ON!" ) :
+             _( "Manual combat mode OFF!" ) );
+}
+
+auto avatar_action::is_manual_combat_mode() -> bool
+{
+    return g->manual_combat_mode;
 }
 
 bool avatar_action::can_fire_weapon( avatar &you, const map &m, const item &weapon )
@@ -693,8 +1065,12 @@ bool avatar_action::can_fire_weapon( avatar &you, const map &m, const item &weap
     if( you.has_trait( trait_BRAWLER ) ) {
         add_msg( m_good, _( "You refuse to use this ranged weapon." ) );
         return false;
-    } else if( you.has_trait( trait_GUNSHY ) && weapon.is_firearm() ) {
+    } else if( you.has_trait( trait_GUNSHY ) && weapon.is_firearm() &&
+               !weapon.type->weapon_category.contains( weapon_cat_PNEUMATIC ) ) {
         add_msg( m_good, _( "You refuse to use this gun." ) );
+        return false;
+    } else if( you.has_trait( trait_GUNNUT ) && !weapon.is_firearm() ) {
+        add_msg( m_bad, _( "You refuse to use this primitive weapon." ) );
         return false;
     }
 
@@ -728,10 +1104,14 @@ bool avatar_action::can_fire_weapon( avatar &you, const map &m, const item &weap
 bool avatar_action::will_fire_turret( avatar &you, const turret_data &turret )
 {
     if( you.has_trait( trait_BRAWLER ) ) {
-        add_msg( m_bad, _( "You refuse to use this ranged weapon" ) );
+        add_msg( m_bad, _( "You refuse to use this ranged weapon." ) );
         return false;
-    } else if( you.has_trait( trait_GUNSHY ) && turret.base().is_firearm() ) {
-        add_msg( m_bad, _( "You refuse to use this gun turret" ) );
+    } else if( you.has_trait( trait_GUNSHY ) && turret.base().is_firearm() &&
+               !turret.base().type->weapon_category.contains( weapon_cat_PNEUMATIC ) ) {
+        add_msg( m_bad, _( "You refuse to use this gun turret." ) );
+        return false;
+    } else if( you.has_trait( trait_GUNNUT ) && !turret.base().is_firearm() ) {
+        add_msg( m_bad, _( "You refuse to use this primitive turret." ) );
         return false;
     }
 
@@ -791,7 +1171,8 @@ bool avatar_action::can_fire_turret( avatar &you, const map &m, const turret_dat
     return false;
 }
 
-void avatar_action::fire_wielded_weapon( avatar &you )
+void avatar_action::fire_wielded_weapon( avatar &you,
+        std::optional<tripoint_bub_ms> initial_target )
 {
     item &weapon = you.primary_weapon();
     if( weapon.is_gunmod() ) {
@@ -809,8 +1190,9 @@ void avatar_action::fire_wielded_weapon( avatar &you )
         return;
     }
 
-    you.assign_activity( std::make_unique<player_activity>
-                         ( aim_activity_actor::use_wielded() ), false );
+    auto actor = aim_activity_actor::use_wielded();
+    actor->initial_target = initial_target;
+    you.assign_activity( std::make_unique<player_activity>( std::move( actor ) ), false );
 }
 
 void avatar_action::fire_ranged_gear( avatar &you, item *gun )
@@ -867,7 +1249,7 @@ void avatar_action::mend( avatar &you, item *loc )
 bool avatar_action::eat_here( avatar &you )
 {
     map &here = get_map();
-    if( ( you.has_active_mutation( trait_RUMINANT ) || you.has_active_mutation( trait_GRAZER ) ) &&
+    if( you.has_enchantment_flag( ench_flag_EAT_BUSH ) &&
         ( here.ter( you.bub_pos() ) == t_underbrush || here.ter( you.bub_pos() ) == t_shrub ) ) {
         item &food = *item::spawn_temporary( itype_underbrush, calendar::turn, 1 );
         if( you.get_stored_kcal() > you.max_stored_kcal() -
@@ -882,7 +1264,7 @@ bool avatar_action::eat_here( avatar &you )
             return true;
         }
     }
-    if( you.has_active_mutation( trait_GRAZER ) && ( here.ter( you.bub_pos() ) == t_grass ||
+    if( ( you.has_enchantment_flag( ench_flag_EAT_PLANT ) ) && ( here.ter( you.bub_pos() ) == t_grass ||
             here.ter( you.bub_pos() ) == t_grass_long || here.ter( you.bub_pos() ) == t_grass_tall ) ) {
         item &food = *item::spawn_temporary( itype_grass, calendar::turn, 1 );
         if( you.get_stored_kcal() > you.max_stored_kcal() -
@@ -903,7 +1285,7 @@ bool avatar_action::eat_here( avatar &you )
             return true;
         }
     }
-    if( you.has_active_mutation( trait_GRAZER ) ) {
+    if( you.has_enchantment_flag( ench_flag_EAT_PLANT ) ) {
         if( here.ter( you.bub_pos() ) == t_grass_golf ) {
             add_msg( _( "This grass is too short to graze." ) );
             return true;
@@ -966,6 +1348,14 @@ void avatar_action::plthrow( avatar &you, item *loc,
         }
     }
 
+    if( loc == nullptr && !blind_throw_from_pos && throw_grabbed_creature( you ) ) {
+        return;
+    }
+
+    if( loc == nullptr && !blind_throw_from_pos && try_shove_grabbed_vehicle( you ) ) {
+        return;
+    }
+
     if( !loc ) {
         loc = game_menus::inv::titled_menu( you,  _( "Throw item" ),
                                             _( "You don't have any items to throw." ) );
@@ -1001,7 +1391,7 @@ void avatar_action::plthrow( avatar &you, item *loc,
         }
     }
     // if you're wearing the item you need to be able to take it off
-    if( you.is_wearing( loc->typeId() ) ) {
+    if( you.is_worn( *loc ) ) {
         ret_val<bool> ret = you.can_takeoff( *loc );
         if( !ret.success() ) {
             add_msg( m_info, "%s", ret.c_str() );
@@ -1108,7 +1498,7 @@ void avatar_action::wield( item &loc )
     // Can't use loc.obtain() here because that would cause things to spill.
     item *to_wield = &loc;
     item_location_type location_type = loc.where();
-    auto pos = loc.position();
+    auto pos = loc.bub_pos();
     int worn_index = INT_MIN;
     if( u.is_worn( loc ) ) {
         auto ret = u.can_takeoff( loc );
@@ -1140,21 +1530,9 @@ void avatar_action::wield( item &loc )
             case item_location_type::map:
                 here.add_item( pos, to_wield->detach() );
                 break;
-            case item_location_type::vehicle: {
-                const std::optional<vpart_reference> vp = here.veh_at( pos ).part_with_feature( "CARGO", false );
-                detached_ptr<item> detached = to_wield->detach();
-                // If we fail to return the item to the vehicle for some reason, add it to the map instead.
-                if( vp ) {
-                    vp->vehicle().add_item( vp->part_index(), std::move( detached ) );
-
-                }
-
-                // NOLINTNEXTLINE(bugprone-use-after-move)
-                if( detached ) {
-                    here.add_item( pos, std::move( detached ) );
-                }
+            case item_location_type::vehicle:
+                put_in_cargo_or_ground( pos, to_wield->detach() );
                 break;
-            }
             case item_location_type::monster: {
                 debugmsg( "Failed wield from monster item location" );
                 break;
@@ -1171,18 +1549,27 @@ static item_reload_option favorite_ammo_or_select(
     const player &u, item &it, bool empty, bool prompt )
 {
     if( u.ammo_location ) {
-        std::vector<item_reload_option> ammo_list;
-        if( character_funcs::list_ammo( u, it, ammo_list, empty, false ) ) {
+        const auto discovery = reload::discover_ammo( u, it, {
+            .include_empty_mags = empty,
+            .include_potential = false
+        } );
+        if( discovery.ammo_match_found ) {
             const auto is_favorite_and_compatible = [&it, &u]( const item_reload_option & opt ) {
                 return opt.ammo == &*u.ammo_location && it.can_reload_with( opt.ammo->typeId() );
             };
-            auto iter = std::find_if( ammo_list.begin(), ammo_list.end(), is_favorite_and_compatible );
-            if( iter != ammo_list.end() ) {
+            const auto iter = std::ranges::find_if( discovery.options, is_favorite_and_compatible );
+            if( iter != discovery.options.end() ) {
                 return *iter;
             }
         }
     }
-    return character_funcs::select_ammo( u, it, prompt, empty );
+    return reload_ui::select_ammo( u, it, {
+        .prompt = prompt,
+        .discovery = {
+            .include_empty_mags = empty,
+            .include_potential = false
+        }
+    } );
 }
 
 static bool can_reload_item_or_mods( const avatar &you, const item &itm )
@@ -1284,9 +1671,9 @@ void avatar_action::reload( item &loc, bool prompt, bool empty )
 
 void avatar_action::reload_item()
 {
-    item *item_loc = g->inv_map_splice( []( const item & it ) {
+    item *item_loc = reload_ui::pick_target( get_avatar(), []( const item & it ) {
         return can_reload_item_or_mods( get_avatar(), it );
-    }, _( "Reload item" ), 1, _( "You have nothing to reload." ) );
+    } );
 
     if( !item_loc ) {
         add_msg( _( "Never mind." ) );
@@ -1350,9 +1737,11 @@ void avatar_action::reload_weapon( bool try_everything )
                ( bp->get_reload_time() * ( bp->ammo_capacity() - bp->ammo_remaining() ) );
     } );
     for( item *&candidate : reloadables ) {
-        std::vector<item_reload_option> ammo_list;
-        character_funcs::list_ammo( u, *candidate, ammo_list, false, false );
-        if( !ammo_list.empty() ) {
+        const auto discovery = reload::discover_ammo( u, *candidate, {
+            .include_empty_mags = false,
+            .include_potential = false
+        } );
+        if( !discovery.options.empty() ) {
             reload( *candidate, false, false );
             return;
         }
@@ -1365,7 +1754,7 @@ void avatar_action::reload_weapon( bool try_everything )
     vehicle *veh = veh_pointer_or_null( here.veh_at( u.bub_pos() ) );
     turret_data turret;
     if( veh && ( turret = veh->turret_query( u.abs_pos() ) ) && turret.can_reload() ) {
-        item_reload_option opt = character_funcs::select_ammo( u, turret.base(), true );
+        auto opt = reload_ui::select_ammo( u, turret.base(), { .prompt = true } );
         if( opt ) {
             u.assign_activity( std::make_unique<player_activity>( activity_id( "ACT_RELOAD" ), opt.moves(),
                                opt.qty() ) );

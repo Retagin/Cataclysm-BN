@@ -9,7 +9,7 @@
 #include "enums.h"
 #include "game_constants.h"
 #include "map_iterator.h"
-#include "point.h"
+#include "math/point.h"
 #include "point_float.h"
 #include "debug.h"
 
@@ -336,30 +336,11 @@ class coord_point
             return coord_point( raw_.rotate( turns, dim ) );
         }
 
+        auto operator<=>( const coord_point & ) const = default; // *NOPAD*
+
     private:
         Point raw_;
 };
-
-template<typename Point, origin Origin, scale Scale>
-constexpr bool operator==( const coord_point<Point, Origin, Scale> &l,
-                           const coord_point<Point, Origin, Scale> &r )
-{
-    return l.raw() == r.raw();
-}
-
-template<typename Point, origin Origin, scale Scale>
-constexpr bool operator!=( const coord_point<Point, Origin, Scale> &l,
-                           const coord_point<Point, Origin, Scale> &r )
-{
-    return l.raw() != r.raw();
-}
-
-template<typename Point, origin Origin, scale Scale>
-constexpr bool operator<( const coord_point<Point, Origin, Scale> &l,
-                          const coord_point<Point, Origin, Scale> &r )
-{
-    return l.raw() < r.raw();
-}
 
 template<typename PointL, typename PointR, origin OriginL, scale Scale>
 constexpr auto operator+(
@@ -885,12 +866,6 @@ inline auto submap_tiles() -> point_range<point_sm_ms>
     return { point_sm_ms::zero(), point_sm_ms( coords::map_squares_per( coords::scale::submap ) - 1, coords::map_squares_per( coords::scale::submap ) - 1 ) };
 }
 
-// Mapgen variant, for the tiny map which is always an omt in size, but is treated as bubble space locally
-inline auto tinymap_tiles() -> point_range<point_bub_ms>
-{
-    return { point_bub_ms::zero(), point_bub_ms( coords::map_squares_per( coords::scale::overmap_terrain ) - 1, coords::map_squares_per( coords::scale::overmap_terrain ) - 1 ) };
-}
-
 inline auto overmap_terrain_tiles() -> point_range<point_omt_ms>
 {
     return { point_omt_ms::zero(), point_omt_ms( coords::map_squares_per( coords::scale::overmap_terrain ) - 1, coords::map_squares_per( coords::scale::overmap_terrain ) - 1 ) };
@@ -900,4 +875,3 @@ inline auto overmap_tiles() -> point_range<point_om_ms>
 {
     return { point_om_ms::zero(), point_om_ms( coords::map_squares_per( coords::scale::overmap ) - 1, coords::map_squares_per( coords::scale::overmap ) - 1 ) };
 }
-

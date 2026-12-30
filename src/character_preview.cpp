@@ -3,7 +3,7 @@
 #include "bionics.h"
 #include "color.h"
 #include "hsv_color.h"
-#include "magic.h"
+#include "magic/magic.h"
 #include "messages.h"
 #include "type_id.h"
 #include "character.h"
@@ -14,7 +14,7 @@
 #include "cursesport.h"
 #include "game.h"
 #include "avatar.h"
-#include "overlay_ordering.h"
+#include "sdl/overlay_ordering.h"
 #include "effect.h"
 
 auto termx_to_pixel_value() -> int

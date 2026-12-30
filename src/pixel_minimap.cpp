@@ -1,41 +1,41 @@
 #if defined(TILES)
 
-#include "pixel_minimap.h"
+#    include "pixel_minimap.h"
 
-#include <algorithm>
-#include <array>
-#include <bitset>
-#include <cassert>
-#include <cmath>
-#include <cstdlib>
-#include <functional>
-#include <iterator>
-#include <limits>
-#include <memory>
-#include <optional>
-#include <ranges>
-#include <utility>
-#include <vector>
+#    include "avatar.h"
+#    include "cata_utility.h"
+#    include "character.h"
+#    include "color.h"
+#    include "creature.h"
+#    include "debug.h"
+#    include "game.h"
+#    include "game_constants.h"
+#    include "int_id.h"
+#    include "map/lightmap.h"
+#    include "map/map.h"
+#    include "map/mapdata.h"
+#    include "math_defines.h"
+#    include "monster.h"
+#    include "sdl/pixel_minimap_projectors.h"
+#    include "sdl_utils.h"
+#    include "vehicle/vehicle.h"
+#    include "vehicle/vehicle_part.h"
+#    include "vehicle/vpart_position.h"
 
-#include "avatar.h"
-#include "cata_utility.h"
-#include "character.h"
-#include "color.h"
-#include "creature.h"
-#include "debug.h"
-#include "game.h"
-#include "game_constants.h"
-#include "int_id.h"
-#include "lightmap.h"
-#include "map.h"
-#include "mapdata.h"
-#include "math_defines.h"
-#include "monster.h"
-#include "pixel_minimap_projectors.h"
-#include "sdl_utils.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
+#    include <algorithm>
+#    include <array>
+#    include <bitset>
+#    include <cassert>
+#    include <cmath>
+#    include <cstdlib>
+#    include <functional>
+#    include <iterator>
+#    include <limits>
+#    include <memory>
+#    include <optional>
+#    include <ranges>
+#    include <utility>
+#    include <vector>
 
 extern void set_displaybuffer_rendertarget();
 
@@ -245,7 +245,7 @@ void pixel_minimap::set_settings( const pixel_minimap_settings &settings )
 void pixel_minimap::prepare_cache_for_updates( const tripoint_bub_ms &center )
 {
     const auto &here = get_map();
-    const auto new_center_sm = project_to<coords::sm>( here.bub_to_abs( center ) );
+    const auto new_center_sm = project_to<coords::sm>( bub_to_abs( center ) );
     const auto &new_dimension_id = here.get_bound_dimension();
     const auto center_sm_diff = cached_center_sm - new_center_sm;
 
@@ -326,7 +326,7 @@ void pixel_minimap::update_cache_at( const tripoint_bub_sm &pos )
     const bool nv_goggle = get_avatar().get_vision_modes()[NV_GOGGLES];
     const bool env_goggle = get_avatar().get_vision_modes()[ENV_GOGGLES];
 
-    auto &cache_item = get_cache_at( here.bub_to_abs( pos ) );
+    auto &cache_item = get_cache_at( bub_to_abs( pos ) );
 
     cache_item.touched = true;
     for( const auto sm_ms : submap_tiles() ) {
@@ -467,6 +467,7 @@ void pixel_minimap::render( const tripoint_bub_ms &center )
     RenderClear( renderer );
 
     render_cache( center );
+    render_route( center );
     render_critters( center );
 
     //set display buffer to main screen
@@ -481,8 +482,7 @@ void pixel_minimap::render( const tripoint_bub_ms &center )
 
 void pixel_minimap::render_cache( const tripoint_bub_ms &center )
 {
-    const auto &here = get_map();
-    const auto sm_center = project_to<coords::sm>( here.bub_to_abs( center ) );
+    const auto sm_center = project_to<coords::sm>( bub_to_abs( center ) );
 
     const auto sm_offset = tripoint_rel_sm( view_tiles_count.x / SEEX / 2,
                                             view_tiles_count.y / SEEY / 2, 0 );
@@ -519,6 +519,44 @@ void pixel_minimap::render_cache( const tripoint_bub_ms &center )
                                 float( chunk_rect.w ), float( chunk_rect.h ) };
         RenderCopy( renderer, elem.second.chunk_tex, nullptr, &fchunk );
     } );
+}
+
+/// Draw the auto-travel route as a line from the player through the centers of its overmap tiles.
+/// Skip the parts of the route on other z-levels.
+auto pixel_minimap::render_route( const tripoint_bub_ms &center ) -> void
+{
+    using namespace std::views;
+    const auto tile_size = projector->get_tile_size();
+    const auto view = SDL_Rect{ .x = 0, .y = 0, .w = view_tiles_count.x, .h = view_tiles_count.y };
+    const auto half_view = view_tiles_count / 2;
+    // An overmap tile center is one submap in from its corner. Subtract half the view, so a tile
+    // index counts from the corner of the view.
+    const auto corner = point( SEEX, SEEY ) + half_view;
+    const auto origin = bub_to_abs( center ) - tripoint_rel_ms( corner.x, corner.y, 0 );
+    SetRenderDrawColor( renderer, route_color.r, route_color.g, route_color.b, route_color.a );
+    // omt_path lists the destination first, so walk it in reverse to start at the player.
+    auto prev = std::optional( half_view );
+    for( const auto &omt : get_avatar().omt_path | reverse ) {
+        if( omt.z() != center.z() ) {
+            prev.reset();
+            continue;
+        }
+        const auto next = ( project_to<coords::ms>( omt ) - origin ).xy().raw();
+        auto a = std::exchange( prev, next );
+        auto b = next;
+        // Clip to the view, so iso views do not draw past the edge of the map.
+        if( !a || !SDL_GetRectAndLineIntersection( &view, &a->x, &a->y, &b.x, &b.y ) ) {
+            continue;
+        }
+        a = projector->get_tile_pos( *a, view_tiles_count );
+        b = projector->get_tile_pos( b, view_tiles_count );
+        for( int dx = 0; dx < tile_size.x; dx++ ) {
+            for( int dy = 0; dy < tile_size.y; dy++ ) {
+                SDL_RenderLine( renderer.get(), float( a->x + dx ), float( a->y + dy ), float( b.x + dx ),
+                                float( b.y + dy ) );
+            }
+        }
+    }
 }
 
 void pixel_minimap::render_critters( const tripoint_bub_ms &center )

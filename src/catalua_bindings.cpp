@@ -1,31 +1,31 @@
-#include <ctime>
-#include <chrono>
-
 #include "catalua_bindings.h"
-#include "catalua_bindings_utils.h"
-#include "catalua.h"
-#include "catalua_log.h"
-#include "catalua_luna_doc.h"
-#include "catalua_luna.h"
 
+#include "action.h"
 #include "artifact.h"
-#include "bodypart.h"
+#include "game/bodypart.h"
 #include "calendar.h"
+#include "weather/weather_type.h"
+#include "catalua.h"
+#include "catalua_bindings_utils.h"
+#include "catalua/catalua_log.h"
+#include "catalua_luna.h"
+#include "catalua_luna_doc.h"
 #include "character.h"
 #include "creature.h"
-#include "damage.h"
+#include "game/damage.h"
 #include "distribution_grid.h"
-#include "enum_conversions.h"
+#include "utils/enum_conversions.h"
 #include "enums.h"
-#include "field_type.h"
 #include "game.h"
+#include "hsv_color.h"
 #include "itype.h"
-#include "line.h"
-#include "map.h"
+#include "math/line.h"
+#include "map/field_type.h"
+#include "map/map.h"
 #include "martialarts.h"
-#include "material.h"
-#include "mission.h"
-#include "monfaction.h"
+#include "item/material.h"
+#include "game/mission.h"
+#include "game/monfaction.h"
 #include "monster.h"
 #include "mtype.h"
 #include "name.h"
@@ -37,11 +37,17 @@
 #include "translations.h"
 #include "trap.h"
 #include "type_id.h"
+#include "units/sound.h"
 #include "units_angle.h"
 #include "units_energy.h"
 #include "units_mass.h"
+#include "units_temperature.h"
 #include "units_volume.h"
-#include "vitamin.h"
+#include "item/vitamin.h"
+
+#include <chrono>
+#include <cstdint>
+#include <ctime>
 
 std::vector<std::string> luna::detail::current_comment;
 
@@ -125,14 +131,53 @@ void cata::detail::reg_units( sol::state &lua )
                 luna::no_constructor
             );
 
-        luna::set_fx( ut, "from_milliliter", &units::from_milliliter<int> );
-        luna::set_fx( ut, "from_liter", &units::from_liter<int> );
-        luna::set_fx( ut, "to_milliliter", &units::to_milliliter<int> );
+        luna::set_fx( ut, "from_milliliter", &units::from_milliliter<std::int64_t> );
+        luna::set_fx( ut, "from_liter", &units::from_liter<std::int64_t> );
+        luna::set_fx( ut, "to_milliliter", &units::to_milliliter<std::int64_t> );
         luna::set_fx( ut, "to_liter", &units::to_liter );
 
         luna::set_fx( ut, sol::meta_function::equal_to, &units::volume::operator== );
         luna::set_fx( ut, sol::meta_function::less_than, &units::volume::operator< );
         luna::set_fx( ut, sol::meta_function::less_than_or_equal_to, &units::volume::operator<= );
+    }
+    {
+        auto ut = luna::new_usertype<units::sound>(
+                      lua,
+                      luna::no_bases,
+                      luna::no_constructor
+                  );
+
+        luna::set_fx( ut, "from_decibel", &units::from_decibel<int> );
+        luna::set_fx( ut, "to_decibel", &units::to_decibel<int> );
+
+        luna::set_fx( ut, sol::meta_function::equal_to, &units::sound::operator== );
+        luna::set_fx( ut, sol::meta_function::less_than, &units::sound::operator< );
+        luna::set_fx( ut, sol::meta_function::less_than_or_equal_to, &units::sound::operator<= );
+    }
+    {
+        auto ut = luna::new_usertype<units::temperature>(
+                      lua,
+                      luna::no_bases,
+                      luna::no_constructor
+                  );
+
+        luna::set_fx( ut, "from_celsius",
+                      []( const double value ) -> units::temperature { return units::from_celsius( value ); } );
+        luna::set_fx( ut, "to_celsius",
+                      []( const units::temperature & value ) -> double { return units::to_celsius<double>( value ); } );
+        luna::set_fx( ut, "from_fahrenheit",
+                      []( const double value ) -> units::temperature { return units::from_fahrenheit( value ); } );
+        luna::set_fx( ut, "to_fahrenheit",
+                      []( const units::temperature & value ) -> double { return units::to_fahrenheit<double>( value ); } );
+        luna::set_fx( ut, "from_kelvin", []( const double value ) -> units::temperature {
+            return units::from_millidegree_celsius( ( value - 273.15 ) * 1000 );
+        } );
+        luna::set_fx( ut, "to_kelvin",
+                      []( const units::temperature & value ) -> double { return units::to_kelvins<double>( value ); } );
+
+        luna::set_fx( ut, sol::meta_function::equal_to, &units::temperature::operator== );
+        luna::set_fx( ut, sol::meta_function::less_than, &units::temperature::operator< );
+        luna::set_fx( ut, sol::meta_function::less_than_or_equal_to, &units::temperature::operator<= );
     }
 }
 
@@ -264,6 +309,7 @@ void cata::detail::reg_technique( sol::state &lua )
         luna::set( ut, "knockback_dist", &ma_technique::knockback_dist );
         luna::set( ut, "knockback_spread", &ma_technique::knockback_spread );
         luna::set( ut, "powerful_knockback", &ma_technique::powerful_knockback );
+        luna::set( ut, "controlled_knockback", &ma_technique::controlled_knockback );
         luna::set( ut, "crit_tec", &ma_technique::crit_tec );
         luna::set( ut, "crit_ok", &ma_technique::crit_ok );
         luna::set( ut, "knockback_follow", &ma_technique::knockback_follow );
@@ -456,10 +502,33 @@ void cata::detail::reg_colors( sol::state &lua )
     }
 
     luna::finalize_enum( et );
+    {
+        sol::usertype<RGBColor> ut =
+            luna::new_usertype<RGBColor>(
+                lua,
+                luna::no_bases,
+                luna::no_constructor
+            );
+
+        luna::set( ut, "name", &RGBColor::friendly_name );
+
+        DOC( "RGB Color Getters." );
+        luna::userlib lib = luna::begin_lib( lua, "rgb_colors" );
+
+        DOC( "Get RGB Color from string" );
+        luna::set_fx( lib, "try_parse", &RGBColor::try_parse );
+        DOC( "Get random RGB Color from fuzzy match string" );
+        luna::set_fx( lib, "get_random", &RGBColor::random_named );
+        DOC( "Get RGBColor -> string mapping" );
+        luna::set_fx( lib, "get_all_named_colors", &RGBColor::get_all_named_colors );
+
+        luna::finalize_lib( lib );
+    }
 }
 
 void cata::detail::reg_enums( sol::state &lua )
 {
+    reg_enum<action_id>( lua );
     reg_enum<add_type>( lua );
     reg_enum<Attitude>( lua );
     reg_enum<body_part>( lua );
@@ -483,6 +552,8 @@ void cata::detail::reg_enums( sol::state &lua )
     reg_enum<art_effect_passive>( lua );
     reg_enum<vitamin_type>( lua );
     reg_enum<moon_phase>( lua );
+    reg_enum<precip_class>( lua );
+    reg_enum<sun_intensity_type>( lua );
 }
 
 static const auto lowercase = []( std::string t )
@@ -552,11 +623,12 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
 
     DOC( "Called when the weather has changed.  " );
     DOC( "The hook receives a table with keys:  " );
+    DOC( "* `weather` (WeatherState): Current weather, same as `gapi.get_weather()`  " );
     DOC( "* `weather_id` (string): Current weather ID  " );
     DOC( "* `old_weather_id` (string): Previous weather ID  " );
-    DOC( "* `temperature` (float): Current temperature in Celsius  " );
-    DOC( "* `temperature_f` (float): Current temperature in Fahrenheit  " );
-    DOC( "* `windspeed` (float): Wind speed  " );
+    DOC( "* `temperature` (integer): Current temperature in Celsius, whole degrees  " );
+    DOC( "* `temperature_f` (integer): Current temperature in Fahrenheit, whole degrees  " );
+    DOC( "* `windspeed` (float): Wind speed in km/h  " );
     DOC( "* `winddirection` (integer): Wind direction in degrees  " );
     DOC( "* `humidity` (float): Humidity percentage  " );
     DOC( "* `pressure` (float): Atmospheric pressure  " );
@@ -566,10 +638,11 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
 
     DOC( "Called every 5 minutes when weather data is updated.  " );
     DOC( "The hook receives a table with keys:  " );
+    DOC( "* `weather` (WeatherState): Current weather, same as `gapi.get_weather()`  " );
     DOC( "* `weather_id` (string): Current weather ID  " );
-    DOC( "* `temperature` (float): Current temperature in Celsius  " );
-    DOC( "* `temperature_f` (float): Current temperature in Fahrenheit  " );
-    DOC( "* `windspeed` (float): Wind speed  " );
+    DOC( "* `temperature` (integer): Current temperature in Celsius, whole degrees  " );
+    DOC( "* `temperature_f` (integer): Current temperature in Fahrenheit, whole degrees  " );
+    DOC( "* `windspeed` (float): Wind speed in km/h  " );
     DOC( "* `winddirection` (integer): Wind direction in degrees  " );
     DOC( "* `humidity` (float): Humidity percentage  " );
     DOC( "* `pressure` (float): Atmospheric pressure  " );
@@ -578,9 +651,9 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     luna::set_fx( lib, "on_weather_updated", []( const sol::table & ) {} );
 
     DOC( "Called when the player tries to interact with an NPC.  " );
+    DOC( "Return false to prevent the npc interaction menu from appearing.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `npc` (NPC): The NPC being interacted with  " );
-    DOC( "Return false to prevent the npc interaction menu from appearing.  " );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_try_npc_interaction", []( const sol::table & ) {} );
 
@@ -591,25 +664,54 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     luna::set_fx( lib, "on_npc_interaction", []( const sol::table & ) {} );
 
     DOC( "Called when the player tries to interact with a monster.  " );
+    DOC( "Return false to prevent monster interaction actions from running.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `monster` (Monster): The monster being interacted with  " );
-    DOC( "Return false to prevent monster interaction actions from running.  " );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_try_monster_interaction", []( const sol::table & ) {} );
 
+    DOC( "Called when building the examine menu of a pet monster.  " );
+    DOC( "Return an array of tables with `menu_id` (string) and `menu_label` (string) to add menu entries.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `avatar` (Avatar)  " );
+    DOC( "* `monster` (Monster)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_monster_get_examine_menu_entries", []( const sol::table & ) {} );
+
+    DOC( "Called when an entry is selected in the examine menu of a pet monster.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `avatar` (Avatar)  " );
+    DOC( "* `monster` (Monster)  " );
+    DOC( "* `entry` (string): The selected entry id, either built-in or a `menu_id` added by `on_monster_get_examine_menu_entries`  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_monster_examine_menu_entry", []( const sol::table & ) {} );
+
+    DOC( "Called when a monster is tamed by a character.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `avatar` (Character): The character who tamed the monster  " );
+    DOC( "* `monster` (Monster)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_monster_tame", []( const sol::table & ) {} );
+
+    DOC( "Called when the player swaps control to an npc.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `npc` (NPC): The NPC being controlled.  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_control_npc", []( const sol::table & ) {} );
+
     DOC( "Called just before the dialogue window opens and the first topic is chosen.  " );
+    DOC( "Return a new talk_topic id to add it as the next topic.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `npc` (NPC): The NPC speaking  " );
     DOC( "* `next_topic` (string): The topic that will be shown first  " );
-    DOC( "Return a new talk_topic id to add it as the next topic.  " );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_dialogue_start", []( const sol::table & ) {} );
 
     DOC( "Called when a dialogue option is selected.  " );
+    DOC( "Return a new talk_topic id to add it as the next topic.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `npc` (NPC): The NPC speaking  " );
     DOC( "* `next_topic` (string): The topic that was selected  " );
-    DOC( "Return a new talk_topic id to add it as the next topic.  " );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_dialogue_option", []( const sol::table & ) {} );
 
@@ -655,8 +757,38 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_creature_melee_attacked", []( const sol::table & ) {} );
 
+    DOC( "Called after a character has attacked a creature in melee or hit it with a projectile.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `char` (Character)  " );
+    DOC( "* `target` (Creature)  " );
+    DOC( "* `success` (bool)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_creature_attacked_by_character", []( const sol::table & ) {} );
+
+    DOC( "Called every turn for each active creature, before it acts.  " );
+    DOC( "This is the base hook; `on_monster_do_turn` and `on_npc_do_turn` also trigger this.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `creature` (Creature)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_creature_do_turn", []( const sol::table & ) {} );
+
+    DOC( "Called every turn for each active monster, before it acts.  " );
+    DOC( "Also triggers `on_creature_do_turn`.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `monster` (Monster)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_monster_do_turn", []( const sol::table & ) {} );
+
+    DOC( "Called every turn for each simulated NPC, before it acts.  " );
+    DOC( "Also triggers `on_creature_do_turn`.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `npc` (Npc)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_npc_do_turn", []( const sol::table & ) {} );
+
     DOC( "Called when the player attempts to move.  " );
     DOC( "All registered callbacks run; if any returns false, movement is blocked.  " );
+    DOC( "Return false to block the move.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `player` (Player)  " );
     DOC( "* `from` (TripointBubMs)  " );
@@ -665,12 +797,12 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     DOC( "* `via_ramp` (bool)  " );
     DOC( "* `mounted` (bool)  " );
     DOC( "* `mount` (Creature, if mounted)  " );
-    DOC( "Return false to block the move." );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_player_try_move", []( const sol::table & ) {} );
 
     DOC( "Called when an NPC attempts to move.  " );
     DOC( "All registered callbacks run; if any returns false, movement is blocked.  " );
+    DOC( "Return false to block the move.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `npc` (Npc)  " );
     DOC( "* `from` (TripointBubMs)  " );
@@ -679,23 +811,45 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     DOC( "* `via_ramp` (bool)  " );
     DOC( "* `mounted` (bool)  " );
     DOC( "* `mount` (Creature, if mounted)  " );
-    DOC( "Return false to block the move." );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_npc_try_move", []( const sol::table & ) {} );
 
     DOC( "Called when a monster attempts to move.  " );
     DOC( "All registered callbacks run; if any returns false, movement is blocked.  " );
+    DOC( "Return false to block the move.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `monster` (Monster)  " );
     DOC( "* `from` (TripointBubMs)  " );
     DOC( "* `to` (TripointBubMs)  " );
     DOC( "* `force` (bool): If the monster move call was forced  " );
-    DOC( "Return false to block the move." );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_monster_try_move", []( const sol::table & ) {} );
 
+    DOC( "Called before a monster upgrades into another type over time.  " );
+    DOC( "Return false to deny it. The upgrade stays due and is tried again later.  " );
+    DOC( "Return a table with an `into` field (MonsterTypeId) to pick another type.  " );
+    DOC( "One catch-up can upgrade a monster several times, with one call per step.  " );
+    DOC( "Not called for monsters that monster groups spawn already evolved.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `monster` (Monster)  " );
+    DOC( "* `from` (MonsterTypeId)  " );
+    DOC( "* `into` (MonsterTypeId): The type the game picked  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_monster_try_evolve", []( const sol::table & ) {} );
+
+    DOC( "Called before the player uses elevator controls.  " );
+    DOC( "All registered callbacks run; if any returns false, elevator use is blocked.  " );
+    DOC( "Return false to block elevator use.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `player` (Player)  " );
+    DOC( "* `pos` (TripointBubMs)  " );
+    DOC( "* `om_terrain` (string)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_elevator_try_use", []( const sol::table & ) {} );
+
     DOC( "Called after on_player_try_move or on_npc_try_move regardless of whether the specific hook vetoed.  " );
     DOC( "All registered callbacks run; if any returns false, movement is blocked.  " );
+    DOC( "Return false to block the move.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `char` (Character)  " );
     DOC( "* `from` (TripointBubMs)  " );
@@ -704,7 +858,6 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     DOC( "* `via_ramp` (bool)  " );
     DOC( "* `mounted` (bool)  " );
     DOC( "* `mount` (Creature, if mounted)  " );
-    DOC( "Return false to block the move." );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_character_try_move", []( const sol::table & ) {} );
 
@@ -714,19 +867,107 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_character_reset_stats", []( const sol::table & ) {} );
 
+    DOC( "Called when a character wakes up from sleep.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `char` (Character)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_character_wake_up", []( const sol::table & ) {} );
+
+    DOC( "Called when a character tries to wear an item.  " );
+    DOC( "Return false to block wearing the item.  " );
+    DOC( "Set `params.results.allowed = false` and `params.results.message` (string), then return `params.results` to block it with a custom message.  " );
+    DOC( "Once a callback blocks, the remaining callbacks registered to this hook are not called.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `who` (Character)  " );
+    DOC( "* `item` (Item)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_character_try_wear", []( const sol::table & ) {} );
+
+    DOC( "Called when a character tries to take off a worn item.  " );
+    DOC( "Return false to block taking off the item.  " );
+    DOC( "Set `params.results.allowed = false` and `params.results.message` (string), then return `params.results` to block it with a custom message.  " );
+    DOC( "Once a callback blocks, the remaining callbacks registered to this hook are not called.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `who` (Character)  " );
+    DOC( "* `item` (Item)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_character_try_takeoff", []( const sol::table & ) {} );
+
+    DOC( "Called after a character has put on an item.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `who` (Character)  " );
+    DOC( "* `item` (Item)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_character_item_wear", []( const sol::table & ) {} );
+
+    DOC( "Called after a character has taken off an item.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `who` (Character)  " );
+    DOC( "* `item` (Item)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_character_item_takeoff", []( const sol::table & ) {} );
+
+    DOC( "Called when a craft is completed, and when the crafting menu builds a preview of the result.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `crafter` (Character)  " );
+    DOC( "* `craft` (Item, nil in the crafting menu): The in-progress craft item  " );
+    DOC( "* `item` (Item): The resulting item, or its contents if the result is a container  " );
+    DOC( "* `recipe` (RecipeRaw)  " );
+    DOC( "* `batch_size` (int)  " );
+    DOC( "* `hot_result` (bool): True if the result is food and the recipe requires a heating tool (e.g. `surface_heat`)  " );
+    DOC( "* `dehydrated_result` (bool): True if the result is food and the recipe requires a dehydrator or a charcoal smoker  " );
+    DOC( "* `crafting_menu` (bool): True if called for the crafting menu preview  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_craft_result", []( const sol::table & ) {} );
+
+    DOC( "Called after a construction is finished and its terrain, furniture and items are in place.  " );
+    DOC( "To react to one construction only, set `on_complete` in `game.construction_functions` instead. It gets a table with the same keys and runs after this hook.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `char` (Character): The builder, which can be an NPC  " );
+    DOC( "* `pos` (TripointBubMs)  " );
+    DOC( "* `construction` (ConstructionId)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_construction_complete", []( const sol::table & ) {} );
+
+    DOC( "Called when a construction is refused at its last step, for example when stairs would lead into lava.  " );
+    DOC( "The unfinished construction is gone, its result is not in place, and the tile may have changed. Not called when the builder stops early, because the work can be resumed.  " );
+    DOC( "To react to one construction only, set `on_fail` in `game.construction_functions` instead. It gets a table with the same keys and runs after this hook.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `char` (Character): The builder, which can be an NPC  " );
+    DOC( "* `pos` (TripointBubMs)  " );
+    DOC( "* `construction` (ConstructionId)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_construction_fail", []( const sol::table & ) {} );
+
+    DOC( "Called when the player tries to cast a spell, before the casting activity starts.  " );
+    DOC( "Return false to block casting.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `char` (Avatar)  " );
+    DOC( "* `spell` (Spell)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_spell_try_cast", []( const sol::table & ) {} );
+
+    DOC( "Called after a spell has been cast.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `char` (Character)  " );
+    DOC( "* `spell` (Spell)  " );
+    DOC( "* `target_pos` (TripointBubMs)  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_spell_cast", []( const sol::table & ) {} );
+
     DOC( "Called when a skill is confirmed on the character display (`@`) skill tab.  " );
+    DOC( "Set `params.results.handled = true` to prevent the default training toggle.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `character` (Character)  " );
     DOC( "* `skill` (SkillId)  " );
-    DOC( "Set `params.results.handled = true` to prevent the default training toggle.  " );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_character_display_skill_action", []( const sol::table & ) {} );
 
     DOC( "Called when drawing skill info on the character display (`@`) skill tab.  " );
+    DOC( "Set `params.results.text` to append text below the regular skill description.  " );
     DOC( "The hook receives a table with keys:  " );
     DOC( "* `character` (Character)  " );
     DOC( "* `skill` (SkillId)  " );
-    DOC( "Set `params.results.text` to append text below the regular skill description.  " );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_character_display_skill_info", []( const sol::table & ) {} );
 
@@ -849,8 +1090,10 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_npc_loaded", []( const sol::table & ) {} );
 
-    DOC( "Called every in-game period" );
-    luna::set_fx( lib, "on_every_x", []( const sol::table & ) {} );
+    DOC( "Called every in-game period.  " );
+    DOC( "Not registered through `game.add_hook`; use `gapi.add_on_every_x_hook( interval, fn )` instead.  " );
+    DOC( "The callback receives no arguments. Return `false` to unregister it." );
+    luna::set_fx( lib, "on_every_x", []() {} );
 
     DOC( "Called when an explosion starts.  " );
     DOC( "The hook receives a table with keys:  " );
@@ -863,11 +1106,18 @@ void cata::detail::reg_hooks_examples( sol::state &lua )
 
     DOC( "Called right after mapgen has completed.  " );
     DOC( "The hook receives a table with keys:  " );
-    DOC( "* `map` (Map): The tinymap that represents 24x24 area (2x2 submaps, or 1x1 omt).  " );
+    DOC( "* `map` (MapgenConstructor): The OMT-local mapgen surface.  " );
     DOC( "* `omt` (TripointAbsOmt): The absolute overmap terrain position.  " );
     DOC( "* `when` (TimePoint): The current time (for time-based effects).  " );
     DOC_PARAMS( "params" );
     luna::set_fx( lib, "on_mapgen_postprocess", []( const sol::table & ) {} );
+
+    DOC( "Called when checking which mapgen ids are used, during mapgen consistency checks.  " );
+    DOC( "Insert mapgen ids that are only used from Lua to suppress the \"not used by anything\" error.  " );
+    DOC( "The hook receives a table with keys:  " );
+    DOC( "* `results` (set of string): The mapgen ids that are in use  " );
+    DOC_PARAMS( "params" );
+    luna::set_fx( lib, "on_make_mapgen_factory_list", []( const sol::table & ) {} );
 
     DOC( "Called right after mission has started.  " );
     DOC( "The hook receives a table with keys:  " );
@@ -1027,12 +1277,14 @@ void cata::reg_all_bindings( sol::state &lua )
     reg_game_ids( lua );
     mod_bionic_data( lua );
     mod_mutation_branch( lua );
+    mod_mutation_category_trait( lua );
     reg_bionics( lua );
     reg_magic( lua );
     reg_names( lua );
     reg_mission( lua );
     reg_mission_type( lua );
     reg_recipe( lua );
+    reg_construction( lua );
     reg_coords_library( lua );
     reg_monster_type_ids( lua );
     reg_monster_groups( lua );
@@ -1043,8 +1295,10 @@ void cata::reg_all_bindings( sol::state &lua )
     reg_types( lua );
     reg_time_types( lua );
     reg_effect( lua );
+    reg_field_type( lua );
     reg_testing_library( lua );
     reg_requirement( lua );
     reg_inventory( lua );
     reg_mapgendata( lua );
+    reg_perk( lua );
 }

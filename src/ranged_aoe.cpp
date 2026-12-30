@@ -1,19 +1,18 @@
-#include <queue>
-
 #include "enums.h"
+#include "explosion.h"
 #include "game.h"
-#include "line.h"
-#include "map.h"
+#include "math/line.h"
+#include "map/map.h"
 #include "map_iterator.h"
 #include "projectile.h"
 #include "ranged.h"
 #include "rng.h"
-#include "shape.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
+#include "math/shape.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
 
-#include "explosion.h"
+#include <queue>
 
 struct tripoint_distance {
     tripoint_distance( const tripoint_bub_ms &p, int distance_squared )
@@ -128,6 +127,10 @@ void execute_shaped_attack( const shape &sh, const projectile &proj, Creature &a
     }
 
     draw_cone_aoe( origin, final_coverage );
+
+    for( const auto &[point, coverage] : final_coverage ) {
+        apply_ammo_trail_effects( point, proj.get_ammo_effects(), coverage );
+    }
 
     // Here and not above because we want the animation first
     // Terrain will be shown damaged, but having it in unknown state would complicate timing the animation

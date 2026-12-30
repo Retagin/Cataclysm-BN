@@ -51,35 +51,36 @@ There are a couple of guidelines we suggest sticking to:
 
 ### C++
 
-Code style is enforced across the codebase by `astyle`. See
-[CODE_STYLE](./../dev/explanation/code_style.md) for details.
+C++ style is enforced by the repository formatter helpers. Run `just fmt` before committing; see
+[CODE_STYLE](../dev/code/code_style.md) for details.
 
 ### JSON
 
-JSON files are formatted using custom formatter available in `tools/format`. Visit
-[JSON Style Guide](./../mod/json/explanation/json_style.md) for details.
+JSON files are formatted with [dprint](https://dprint.dev/) and
+[dprint-plugin-bn-json](https://github.com/cataclysmbn/dprint-plugin-bn-json). Visit
+[JSON Style Guide](../mod/json/json_style.md) for details.
 
 ### Markdown
 
-Markdown files such as `doc/` are formatted using [`deno`](https://deno.com)'s built-in formatter.
-Run [`deno fmt`](https://deno.land/manual/tools/formatter) anywhere to format markdown files. On
-VSCode, you can set following configuration to auto-format markdown files on save:
+Markdown files such as `docs/` are formatted using [`dprint`](https://dprint.dev). Run `just fmt`
+anywhere to format markdown files. On VSCode, you can set following configuration to auto-format
+markdown files on save:
 
 ```json
 // .vscode/settings.json
 {
   "[markdown]": {
     "editor.formatOnSave": true,
-    "editor.defaultFormatter": "denoland.vscode-deno"
+    "editor.defaultFormatter": "dprint.dprint"
   }
 }
 ```
 
 ### Lua
 
-Lua files are formatted using [`dprint`](https://dprint.dev)'s built-in formatter. Run
-[`deno task dprint fmt`](https://github.com/RubixDev/dprint-plugin-stylua) anywhere to format Lua files. For details,
-see [Lua Style Guide](./../mod/lua/explanation/lua_style.md).
+Lua files are formatted using [`dprint`](https://dprint.dev) with
+[dprint-plugin-stylua](https://github.com/RubixDev/dprint-plugin-stylua). Run `just fmt` anywhere to
+format Lua files. For details, see [Lua Style Guide](../mod/lua/lua_style.md).
 
 ## Translations
 
@@ -89,9 +90,9 @@ list of supported languages.
 
 For more information:
 
-- [For translators](./../i18n/tutorial/transifex)
-- [For developers](./../i18n/reference/translation)
-- [For maintainers](./../i18n/guides/maintain)
+- [For translators](../i18n/transifex.md)
+- [For developers](../i18n/translation.md)
+- [For maintainers](../i18n/maintain.md)
 
 ## Documentation
 
@@ -273,12 +274,18 @@ to explain the problem your PR is solving in full detail.
 
 ### AI-assisted pull requests
 
+> [!CAUTION]
+> PR summary must be written by a human. PRs with AI-generated summary will be closed without warning. This is because
+>
+> 1. those summaries are almost always of low quality, and hard to read for reviewers
+> 2. it usually indicates that the PR author vibe-coded the PR and doesn't understand what the PR does.
+
 If AI coding assistants contributed to a PR, the PR description must disclose the use of AI.
 
 Each commit that was written, generated, or substantively revised with AI assistance must include an
 `Assisted-by:` trailer in the Linux kernel format described in
-[AI Coding Assistants](https://docs.kernel.org/process/coding-assistants.html) and
-[Submitting patches](https://docs.kernel.org/process/submitting-patches.html#using-assisted-by).
+[AI Coding Assistants](https://docs.kernel.org/7.2/process/coding-assistants.html) and
+[Submitting patches](https://docs.kernel.org/7.2/process/submitting-patches.html#using-assisted-by).
 
 Example:
 
@@ -323,7 +330,7 @@ See https://help.github.com/articles/closing-issues-using-keywords for more.
 ## Tooling support
 
 Various tools are available to help you keep your contributions conforming to the appropriate style.
-See [DEVELOPER_TOOLING](./../dev/reference/tooling) for more details.
+See [DEVELOPER_TOOLING](../dev/workflow/tooling.md) for more details.
 
 ## Advanced Techniques
 
@@ -465,4 +472,4 @@ $ git pull --ff-only upstream main
 $ git checkout new_branch
 ```
 
-For more frequently asked questions, see the [developer FAQ](./../dev/reference/faq.md).
+For more frequently asked questions, see the [developer FAQ](../dev/faq.md).

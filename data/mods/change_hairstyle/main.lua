@@ -14,13 +14,9 @@ mod.change_hairstyle_function = function(params)
   local function get_hair_trait_type(mut_raw)
     if not mut_raw then return nil end
 
-    local success, types = pcall(function() return mut_raw:mutation_types() end)
-    if success and types then
-      for k, v in pairs(types) do
-        local t = (type(v) == "string") and v or k
-        if t == "hair_style" then return "hair_style" end
-        if t == "hair_color" then return "hair_color" end
-      end
+    for _, t in pairs(mut_raw:mutation_types()) do
+      if t == "hair_style" then return "hair_style" end
+      if t == "hair_color" then return "hair_color" end
     end
 
     local id_str = mut_raw.id:str()
@@ -86,7 +82,7 @@ mod.change_hairstyle_function = function(params)
       return 0
     end
 
-    if current_trait_id then who:remove_mutation(current_trait_id, true) end
+    if current_trait_id then who:unset_mutation(current_trait_id) end
 
     who:set_mutation(selected.id)
     gapi.add_msg(MsgType.good, locale.gettext("Success! Your appearance has been updated."))

@@ -260,6 +260,7 @@
         [ "cardboard", 10 ],
         [ "bag_plastic", 1 ],
         [ "bag_zipper", 1 ],
+        [ "bag_zipper_small", 4 ],
         [ "bottle_plastic_small", 1 ],
         [ "plastic_chunk", 1 ],
         [ "aluminum_foil", 40 ],
@@ -410,5 +411,16 @@
         [ "shimmer", 1 ]
       ]
     ]
+  },
+  {
+    "id": "ore_smelter_fuel",
+    "type": "requirement",
+    "components": [ [ [ "charcoal", 16 ], [ "coal_lump", 4 ] ] ]
+  },
+  {
+    "id": "soap_any",
+    "type": "requirement",
+    "//": "Any soap or detergent except soapy water.  Slightly more efficient to use soap flakes over soap bars.",
+    "components": [ [ [ "soap", 1 ], [ "soap_flakes", 15 ], [ "detergent", 1 ], [ "shimmer", 1 ] ] ]
   }
 ]

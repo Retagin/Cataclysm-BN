@@ -1,8 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <map>
 #include <memory>
-#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -19,18 +19,14 @@ class Creature_tracker
     private:
 
         void add_to_faction_map( const shared_ptr_fast<monster> &critter );
+        /// Removes `critter` from its faction. Does nothing when it is not a member.
+        auto remove_from_faction_map( const monster &critter ) -> void;
 
-        class weak_ptr_comparator
-        {
-            public:
-                bool operator()( const weak_ptr_fast<monster> &lhs,
-                                 const weak_ptr_fast<monster> &rhs ) const {
-                    return lhs.lock().get() < rhs.lock().get();
-                }
-        };
-
-        std::unordered_map<mfaction_id, std::set<weak_ptr_fast<monster>, weak_ptr_comparator>>
-                monster_faction_map_;
+        /// The members of each faction, by faction id and then by monster::spawn_order. Monster plans
+        /// walk them in this order, so it must be the same in every run and with every standard
+        /// library: memory addresses differ between runs, and `std::unordered_map` order differs
+        /// between standard libraries.
+        std::map<mfaction_id, std::map<int, weak_ptr_fast<monster>>> monster_faction_map_;
 
         /**
          * Creatures that get removed via @ref remove are stored here until the end of the turn.
@@ -46,7 +42,8 @@ class Creature_tracker
          * If there is no monster, it returns a `nullptr`.
          * Dead monsters are ignored and not returned.
          */
-        shared_ptr_fast<monster> find( const tripoint_bub_ms &pos ) const;
+        auto find( const tripoint_bub_ms &pos ) const -> shared_ptr_fast<monster>;
+        auto find( const tripoint_abs_ms &pos ) const -> shared_ptr_fast<monster>;
         /**
          * Returns a temporary id of the given monster (which must exist in the tracker).
          * The id is valid until monsters are added or removed from the tracker.
@@ -68,9 +65,11 @@ class Creature_tracker
         size_t size() const;
         /** Updates the position of the given monster to the given point. Returns whether the operation
          *  was successful. */
-        bool update_pos( const monster &critter, const tripoint_bub_ms &new_pos );
+        auto update_pos( const monster &critter, const tripoint_abs_ms &new_pos ) -> bool;
         /** Removes the given monster from the Creature tracker, adjusting other entries as needed. */
         void remove( const monster &critter );
+        /** Keeps every monster of @p other valid until this tracker's end-of-turn cleanup. */
+        void adopt_removed( Creature_tracker &other );
         void clear();
         void rebuild_cache();
         /** Swaps the positions of two monsters */
@@ -92,10 +91,11 @@ class Creature_tracker
         }
 
     private:
+        /// Number for the next added monster, see monster::spawn_order.
+        int next_spawn_order_ = 0;
         std::vector<shared_ptr_fast<monster>> monsters_list;
-        std::unordered_map<tripoint_bub_ms, shared_ptr_fast<monster>> monsters_by_location;
+        std::unordered_map<tripoint_abs_ms, shared_ptr_fast<monster>> monsters_by_location;
         /** Remove the monsters entry in @ref monsters_by_location */
         void remove_from_location_map( const monster &critter );
 };
-
 

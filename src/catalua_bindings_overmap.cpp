@@ -1,24 +1,24 @@
+#include "catalua.h"
+#include "catalua_bindings.h"
+#include "catalua_bindings_utils.h"
+#include "catalua/catalua_coord.h"
+#include "catalua/catalua_impl.h"
+#include "catalua_luna.h"
+#include "catalua_luna_doc.h"
+#include "coordinates.h"
+#include "enums.h"
+#include "fluid_grid.h"
+#include "mongroup.h"
+#include "overmap/overmap_types.h"
+#include "overmap/overmapbuffer.h"
+#include "type_id.h"
+
 #include <algorithm>
 #include <iterator>
 #include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
-
-#include "catalua_bindings.h"
-#include "catalua_coord.h"
-#include "catalua.h"
-#include "catalua_bindings_utils.h"
-#include "catalua_impl.h"
-#include "catalua_luna.h"
-#include "catalua_luna_doc.h"
-
-#include "coordinates.h"
-#include "enums.h"
-#include "mongroup.h"
-#include "overmap_types.h"
-#include "overmapbuffer.h"
-#include "type_id.h"
 
 namespace
 {
@@ -28,6 +28,21 @@ auto electric_grid_at_vector( overmapbuffer &buf,
 {
     auto points = std::vector<tripoint_abs_omt> {};
     std::ranges::copy( buf.electric_grid_at( p ), std::back_inserter( points ) );
+    return points;
+}
+
+inline auto fluid_grid_at_vector( const tripoint_abs_omt &p ) -> std::vector<tripoint_abs_omt>
+{
+    auto points = std::vector<tripoint_abs_omt> {};
+    std::ranges::copy( fluid_grid::grid_at( p ), std::back_inserter( points ) );
+    return points;
+}
+
+inline auto fluid_grid_connectivity_at_vector( const tripoint_abs_omt &p ) ->
+std::vector<tripoint_rel_omt>
+{
+    auto points = std::vector<tripoint_rel_omt> {};
+    std::ranges::copy( fluid_grid::grid_connectivity_at( p ), std::back_inserter( points ) );
     return points;
 }
 
@@ -257,6 +272,21 @@ void cata::detail::reg_overmap( sol::state &lua )
         return get_active_overmapbuffer().remove_grid_connection( lhs, rhs );
     } );
 
+    DOC( "Get all overmap tiles belonging to the fluid grid at the given TripointAbsOmt position. Returns TripointAbsOmt values." );
+    luna::set_fx( lib, "fluid_grid_at", &fluid_grid_at_vector );
+
+    DOC( "Get all fluid grid connections from the given TripointAbsOmt position. Returns TripointRelOmt offsets." );
+    luna::set_fx( lib, "fluid_grid_connectivity_at", &fluid_grid_connectivity_at_vector );
+
+    DOC( "Get the available charges of a liquid in the fluid grid at the given TripointAbsOmt position." );
+    luna::set_fx( lib, "fluid_grid_liquid_charges_at", &fluid_grid::liquid_charges_at );
+
+    DOC( "Drain liquid charges from the fluid grid at the given TripointAbsOmt position. Returns the number removed." );
+    luna::set_fx( lib, "drain_fluid_grid_liquid_charges", &fluid_grid::drain_liquid_charges );
+
+    DOC( "Check whether adding a liquid would contaminate the fluid grid at the given TripointAbsOmt position." );
+    luna::set_fx( lib, "fluid_grid_would_contaminate", &fluid_grid::would_contaminate );
+
     // Horde and monster group methods
     DOC( "List monster groups influencing the given overmap tile (absolute OMT coordinates)." );
     luna::set_fx( lib, "monster_groups_at",
@@ -310,7 +340,16 @@ void cata::detail::reg_overmap( sol::state &lua )
         get_active_overmapbuffer().move_hordes();
     } );
 
-    DOC( "Create a monster horde at the given absolute OMT position. Pass a table with fields: type (mongroup_id, required), pos (TripointAbsOmt, required), radius (int), population (int), horde (bool), behaviour (string), diffuse (bool), target (TripointAbsOmt)." );
+    DOC( "Create a monster horde at the given absolute OMT position. Returns nil if `type` or `pos` is missing.  " );
+    DOC( "Takes a table with keys:  " );
+    DOC( "* `type` (MonsterGroupId or string): Monster group to spawn.  " );
+    DOC( "* `pos` (TripointAbsOmt): Where to create the horde.  " );
+    DOC( "* `radius` (integer, optional): Spread radius in submaps. Defaults to 1.  " );
+    DOC( "* `population` (integer, optional): Number of monsters. Defaults to 100.  " );
+    DOC( "* `horde` (boolean, optional): Whether the group moves as a horde. Defaults to true.  " );
+    DOC( "* `behaviour` (string, optional): Horde behaviour: `roam`, `city` or `nemesis`. Defaults to `roam`.  " );
+    DOC( "* `diffuse` (boolean, optional): If true, monster density doesn't depend on distance from `pos`. Defaults to false.  " );
+    DOC( "* `target` (TripointAbsOmt, optional): Initial movement target." );
     luna::set_fx( lib, "create_horde",
     []( const sol::table & opts ) -> mongroup * {
         const sol::object type_obj = opts.get<sol::object>( "type" );

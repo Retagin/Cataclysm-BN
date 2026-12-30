@@ -1,6 +1,26 @@
 #pragma once
 
+#include "animation.h"
+#include "coordinates.h"
+#include "enums.h"
+#include "hash_utils.h"
+#include "hsv_color.h"
+#include "math/line.h"
+#include "map/lightmap.h"
+#include "map_memory.h"
+#include "options.h"
+#include "overmap/overmapbuffer.h"
+#include "pimpl.h"
+#include "sdl/sdl_geometry.h"
+#include "sdl_utils.h"
+#include "sdl/sdl_wrappers.h"
+#include "type_id.h"
+#include "weather/weather.h"
+#include "weighted_list.h"
+#include "zone_draw_options.h"
+
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -8,27 +28,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <vector>
 #include <variant>
-
-#include "animation.h"
-#include "coordinates.h"
-#include "enums.h"
-#include "hash_utils.h"
-#include "hsv_color.h"
-#include "lightmap.h"
-#include "line.h"
-#include "map_memory.h"
-#include "options.h"
-#include "overmapbuffer.h"
-#include "pimpl.h"
-#include "zone_draw_options.h"
-#include "sdl_geometry.h"
-#include "sdl_utils.h"
-#include "sdl_wrappers.h"
-#include "type_id.h"
-#include "weather.h"
-#include "weighted_list.h"
+#include <vector>
 
 class Character;
 struct char_trait_data;
@@ -274,7 +275,7 @@ constexpr int TILESET_NO_MASK = -1;
 constexpr SDL_Color TILESET_NO_COLOR = {0, 0, 0, 0};
 
 struct tint_config {
-    SDL_Color color;
+    SDL_Color color = TILESET_NO_COLOR;
     tint_blend_mode blend_mode = tint_blend_mode::tint;
     float contrast = 1.0f;    // 1.0 = no change, absent = skip
     float saturation = 1.0f;  // 1.0 = no change, absent = skip
@@ -305,6 +306,15 @@ struct tint_config {
 };
 
 using color_tint_pair = std::pair<tint_config, tint_config>;  // {bg, fg}
+
+struct render_light_tint {
+    SDL_Color color = TILESET_NO_COLOR;
+    uint8_t alpha = 0;
+
+    bool has_value() const {
+        return alpha != 0 && color != TILESET_NO_COLOR;
+    }
+};
 
 struct tileset_lookup_key {
     int sprite_index;
@@ -362,6 +372,7 @@ class tileset
         int tile_width;
         int tile_height;
         int zlevel_height = 0;
+        bool iso = false;
         float prevent_occlusion_min_dist = 0.0f;
         float prevent_occlusion_max_dist = 0.0f;
 
@@ -430,6 +441,7 @@ class tileset
         auto get_zlevel_height() const -> int {
             return zlevel_height;
         }
+        auto is_iso() const -> bool { return iso; }
         auto get_prevent_occlusion_min_dist() const -> float {
             return prevent_occlusion_min_dist;
         }
@@ -478,11 +490,10 @@ class tileset
         }
 
 #if defined(DYNAMIC_ATLAS)
-        /** Get sprite surface data for UV remapping. Call ensure_readback_loaded() first. */
+        /// Finds the pixels of sprite @p sprite_index for UV remapping, without a GPU readback.
+        /// Returns true, the CPU copy of its atlas sheet and the sprite's rectangle in it, or
+        /// false, nullptr and an empty rectangle when the tileset has no such sprite.
         std::tuple<bool, SDL_Surface *, SDL_Rect> get_sprite_surface( int sprite_index ) const;
-
-        /** Ensures atlas readback surfaces are loaded. Call before get_sprite_surface(). */
-        void ensure_readback_loaded() const;
 
         /**
          * Register a warp (UV modifier) surface and return its content hash.
@@ -505,6 +516,7 @@ class tileset
         std::pair<std::string, bool> get_tint_controller( const std::string &tint_type );
 
         const color_tint_pair *get_tint( const std::string &tint_id );
+        bool try_get_tint( const std::string &tint_id, color_tint_pair &tint );
 };
 
 class tileset_loader
@@ -664,6 +676,7 @@ class idle_animation_manager
 using color_block_overlay_container = std::pair<SDL_BlendMode, std::multimap<point, SDL_Color>>;
 
 struct tile_render_info;
+class Creature;
 
 struct tile_search_result {
     const tile_type *tt;
@@ -817,7 +830,8 @@ class cata_tiles
                              const tint_config &tint, lit_level ll,
                              bool apply_visual_effects, int overlay_count,
                              int *height_3d, int retract = 0,
-                             size_t warp_hash = TILESET_NO_WARP );
+                             size_t warp_hash = TILESET_NO_WARP,
+                             const render_light_tint &light_tint = {} );
 
         /**
          * @brief Calls draw_sprite_at() twice each for foreground and background.
@@ -838,7 +852,8 @@ class cata_tiles
                            unsigned int loc_rand, int rota,
                            const tint_config &bg_tint, const tint_config &fg_tint,
                            lit_level ll, bool apply_visual_effects, int &height_3d,
-                           int overlay_count, int retract );
+                           int overlay_count, int retract,
+                           const render_light_tint &light_tint = {} );
 
         /**
          * @brief Draws a colored solid color tile at position, with optional blending
@@ -851,6 +866,7 @@ class cata_tiles
         bool draw_color_at(
             const SDL_Color &color, point_bub_ms p, SDL_BlendMode blend_mode = SDL_BLENDMODE_NONE );
 
+    public:
         /** Tile Picking */
         void get_tile_values( int t, const int *tn, int &subtile, int &rotation );
 
@@ -871,11 +887,14 @@ class cata_tiles
 
         void get_rotation_and_subtile( char val, int &rota, int &subtile );
 
+    protected:
         /** Map memory */
         static bool has_memory_at( const tripoint_bub_ms &p );
         static auto get_ter_memory_at( const tripoint_bub_ms &p ) -> std::optional<memorized_terrain_tile>;
         static auto get_furn_memory_at( const tripoint_bub_ms &p ) -> std::optional<memorized_terrain_tile>;
         static auto get_trap_memory_at( const tripoint_bub_ms &p ) -> std::optional<memorized_terrain_tile>;
+        static auto get_field_memory_at( const tripoint_bub_ms &p ) ->
+        std::optional<memorized_terrain_tile>;
         static auto get_vpart_memory_at( const tripoint_bub_ms &p ) ->
         std::optional<memorized_terrain_tile>;
 
@@ -885,39 +904,35 @@ class cata_tiles
 
         bool draw_block( const tripoint_bub_ms &p, SDL_Color color, int scale );
 
-        static auto get_overmap_color( const overmapbuffer &o,
-                                       const tripoint_abs_omt &p ) -> color_tint_pair;
-        static auto get_terrain_color( const ter_t &t, const map &m,
-                                       const tripoint_bub_ms &p ) -> color_tint_pair;
-        static auto get_furniture_color( const furn_t &f, const map &m,
-                                         const tripoint_bub_ms &p ) -> color_tint_pair;
-        static auto get_graffiti_color( const map &m, const tripoint_bub_ms &p ) -> color_tint_pair;
-        static auto get_trap_color( const trap &tr, const map &map,
-                                    tripoint_bub_ms tripoint ) -> color_tint_pair;
-        static auto get_field_color( const field &f, const map &m,
-                                     const tripoint_bub_ms &p ) -> color_tint_pair;
-        auto get_item_color( const item &i, const map &m, const tripoint_bub_ms &p ) -> color_tint_pair;
-        auto get_item_color( const item &i ) -> color_tint_pair;
-        static auto get_vpart_color(
+        auto get_overmap_color( overmapbuffer &o, const tripoint_abs_omt &p ) const
+        -> color_tint_pair;
+        auto get_terrain_color( const ter_t &t, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
+        auto get_furniture_color( const furn_t &f, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
+        auto get_graffiti_color( const map &m, const tripoint_bub_ms &p ) const -> color_tint_pair;
+        auto get_trap_color( const trap &tr, const map &map, tripoint_bub_ms tripoint ) const
+        -> color_tint_pair;
+        auto get_field_color( const field &f, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
+        auto get_item_color( const item &i, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
+        auto get_vpart_color(
             const optional_vpart_position &vp, const map &m, const tripoint_bub_ms &p,
-            const bool use_roof = false ) -> color_tint_pair;
-        static auto get_monster_color(
-            const monster &mon, const map &m, const tripoint_bub_ms &p ) -> color_tint_pair;
-        static auto get_character_color(
-            const Character &ch, const map &m, const tripoint_bub_ms &p ) -> color_tint_pair;
+            bool use_roof = false ) const -> color_tint_pair;
+        auto get_monster_color( const monster &mon, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
+        auto get_character_color( const Character &ch, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
         auto get_effect_color(
-            const effect &eff, const Character &c, const map &m, const tripoint_bub_ms &p ) -> color_tint_pair;
-        auto get_effect_color(
-            const effect &eff, const Character &c ) -> color_tint_pair;
+            const effect &eff, const Character &c, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
         auto get_bionic_color(
-            const bionic &bio, const Character &c, const map &m, const tripoint_bub_ms &p )-> color_tint_pair;
-        auto get_bionic_color(
-            const bionic &bio, const Character &c )-> color_tint_pair;
+            const bionic &bio, const Character &c, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
         auto get_mutation_color(
-            const mutation &mut, const Character &c, const map &m,
-            const tripoint_bub_ms &p )-> color_tint_pair;
-        auto get_mutation_color(
-            const mutation &mut, const Character &c )-> color_tint_pair;
+            const mutation &mut, const Character &c, const map &m, const tripoint_bub_ms &p ) const
+        -> color_tint_pair;
 
         bool draw_terrain( const tripoint_bub_ms &p, lit_level ll, int &height_3d,
                            const bool ( &invisible )[5], int z_drop );
@@ -951,6 +966,9 @@ class cata_tiles
         bool draw_item_highlight( const tripoint_bub_ms &pos );
 
     public:
+        /// The tile to draw instead of the creature's own sprite, if one is set and the tileset
+        /// has a sprite for it.
+        auto sprite_override_tile( const Creature &critter ) const -> std::optional<std::string>;
         auto find_tile_looks_like( const std::string &id, TILE_CATEGORY category,
                                    int looks_like_jumps_limit = 10 ) const -> std::optional<tile_lookup_res>;
 
@@ -1079,6 +1097,8 @@ class cata_tiles
         float get_tile_ratioy() const {
             return tile_ratioy;
         }
+        /// Whether this context's tileset is isometric. Shadows the global ::tile_iso, which follows tilecontext.
+        bool tile_iso = false;
         void do_tile_loading_report( const std::function<void( std::string )> &out );
         point player_to_screen( point_bub_ms ) const;
         static std::vector<options_manager::id_and_option> build_renderer_list();

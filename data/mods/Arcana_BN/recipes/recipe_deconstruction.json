@@ -348,6 +348,123 @@
     "components": [ [ [ "silver_small", 6 ] ], [ [ "essence_dull", 300 ] ] ]
   },
   {
+    "result": "relic_baseline_flesh_glob",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "sinew", 200 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_bronze_disc",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "scrap_bronze", 5 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_strange_quartz",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "material_limestone", 30 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_gordian_knot",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "plant_fibre", 200 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_crystal_ball",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "glass_shard", 2 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_tungsten_cube",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "steel_lump", 1 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_death_lamp",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "ceramic_shard", 2 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_spiral_rod",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "meal_bone", 4 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_golden_needle",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "gold_small", 100 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_stone_beads",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "material_limestone", 30 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_serpentine_ring",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "material_limestone", 2 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_wavering_scarf",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "rag", 4 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
+    "result": "relic_baseline_chiral_vambrace",
+    "type": "uncraft",
+    "skill_used": "magic",
+    "difficulty": 4,
+    "time": "40 m",
+    "tools": [ [ [ "hexenhammer", -1 ] ] ],
+    "components": [ [ [ "scrap", 10 ] ], [ [ "essence_dull", 300 ] ] ]
+  },
+  {
     "result": "flame_talisman",
     "type": "uncraft",
     "skill_used": "magic",
@@ -481,7 +598,7 @@
     "difficulty": 8,
     "time": "80 m",
     "tools": [ [ [ "hexenhammer", -1 ] ] ],
-    "components": [ [ [ "leather", 20 ] ], [ [ "silver_small", 400 ] ], [ [ "material_sand", 6 ] ], [ [ "essence_dull", 400 ] ] ]
+    "components": [ [ [ "leather", 20 ] ], [ [ "silver_small", 180 ] ], [ [ "material_sand", 6 ] ], [ [ "essence_dull", 400 ] ] ]
   },
   {
     "result": "armor_wyrm_berserker",
@@ -562,7 +679,7 @@
     "difficulty": 4,
     "time": "40 m",
     "tools": [ [ [ "hexenhammer", -1 ] ] ],
-    "components": [ [ [ "gold_small", 625 ] ], [ [ "essence_dull", 60 ] ] ]
+    "components": [ [ [ "gold_small", 500 ] ], [ [ "essence_dull", 60 ] ] ]
   },
   {
     "result": "robe_shadow",
@@ -618,7 +735,7 @@
     "difficulty": 7,
     "time": "70 m",
     "tools": [ [ [ "hexenhammer", -1 ] ] ],
-    "components": [ [ [ "gold_small", 300 ] ], [ [ "silver_small", 100 ] ], [ [ "essence_dull", 150 ] ] ]
+    "components": [ [ [ "gold_small", 150 ] ], [ [ "silver_small", 50 ] ], [ [ "essence_dull", 150 ] ] ]
   },
   {
     "result": "blood_athame",
@@ -627,7 +744,7 @@
     "difficulty": 2,
     "time": "20 m",
     "tools": [ [ [ "hexenhammer", -1 ] ] ],
-    "components": [ [ [ "silver_small", 400 ] ], [ [ "essence_dull", 30 ] ] ]
+    "components": [ [ [ "silver_small", 180 ] ], [ [ "essence_dull", 30 ] ] ]
   },
   {
     "result": "armor_wyrm",
@@ -853,7 +970,7 @@
     "difficulty": 6,
     "time": "60 m",
     "tools": [ [ [ "hexenhammer", -1 ] ] ],
-    "components": [ [ [ "scrap", 10 ] ], [ [ "silver_small", 500 ] ], [ [ "essence_dull", 120 ] ] ]
+    "components": [ [ [ "scrap", 10 ] ], [ [ "silver_small", 300 ] ], [ [ "essence_dull", 120 ] ] ]
   },
   {
     "result": "shrike_misericorde_folded",
@@ -862,7 +979,7 @@
     "difficulty": 6,
     "time": "60 m",
     "tools": [ [ [ "hexenhammer", -1 ] ] ],
-    "components": [ [ [ "scrap", 10 ] ], [ [ "silver_small", 500 ] ], [ [ "essence_dull", 120 ] ] ]
+    "components": [ [ [ "scrap", 10 ] ], [ [ "silver_small", 300 ] ], [ [ "essence_dull", 120 ] ] ]
   },
   {
     "result": "lichhook",
@@ -1619,7 +1736,7 @@
     "time": "70 m",
     "tools": [ [ [ "hexenhammer", -1 ] ] ],
     "components": [
-      [ [ "gold_small", 625 ] ],
+      [ [ "gold_small", 500 ] ],
       [ [ "scrap", 25 ] ],
       [ [ "e_scrap", 4 ] ],
       [ [ "copper", 50 ] ],

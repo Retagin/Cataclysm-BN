@@ -56,18 +56,20 @@ mod.on_game_save_hook = function()
   mod.save_anchor_omt()
 end
 
-mod.on_character_death_hook = function()
-  local who = gapi.get_avatar()
+mod.on_character_death_hook = function(params)
+  local who = params and params.char
+  if not who or not who:is_avatar() then return end
+
   local anchor_pos = mod.pick_teleport_destination(who)
   if anchor_pos ~= nil then
-    local player_abs = gapi.get_map():bub_to_abs(who:get_pos_ms())
-    local distance = math.abs(player_abs:rl_dist(anchor_pos))
-    ---@cast distance integer
+    local player_abs = who:abs_pos()
+    local distance = math.abs(player_abs:rl_dist(anchor_pos) or 0)
     who:drop_inv(math.ceil(distance / 50))
     gapi.add_msg("Respawning Player at " .. tostring(anchor_pos))
 
     -- Convert abs_ms to abs_omt
     local omt_pos = anchor_pos:to_omt()
+    if omt_pos == nil then return end
     gapi.place_player_overmap_at(omt_pos)
 
     -- Convert abs_ms to local_ms
@@ -96,7 +98,7 @@ mod.iuse_function_anchor = function(params)
   local f_anchor = FurnId.new("resurrection_anchor_deployed"):int_id()
   local f_null = FurnId.new("f_null"):int_id()
 
-  local abs_pos = gapi.get_map():get_abs_ms(pos)
+  local abs_pos = gapi.bub_to_abs(pos)
   local furn_id = gapi.get_map():get_furn_at(pos)
 
   if furn_id == f_null then
@@ -111,8 +113,7 @@ mod.iuse_function_anchor = function(params)
 end
 
 mod.pick_teleport_destination = function(who)
-  local pos = who:get_pos_ms()
-  local player_abs = gapi.get_map():bub_to_abs(pos)
+  local player_abs = who:abs_pos()
   local min_dist = math.maxinteger
   local anchor_idx = 0
 
@@ -132,7 +133,7 @@ mod.pick_teleport_destination = function(who)
 end
 
 mod.remove_placed_furniture = function(pos)
-  local abs_pos = gapi.get_map():bub_to_abs(pos)
+  local abs_pos = gapi.bub_to_abs(pos)
   local abs_omt = abs_pos:to_omt()
 
   for i in pairs(mod.anchor_list) do

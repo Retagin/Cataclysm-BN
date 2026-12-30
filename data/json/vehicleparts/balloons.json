@@ -18,7 +18,7 @@
     "item": "airship_balloon_item",
     "height": 30,
     "requirements": {
-      "install": { "skills": [ [ "mechanics", 2 ] ], "time": "60 m", "using": [ [ "rope_natural_short", 1 ] ] },
+      "install": { "skills": [ [ "mechanics", 2 ] ], "time": "60 m", "using": [  ] },
       "removal": { "skills": [ [ "mechanics", 2 ] ], "time": "60 m", "using": [  ] },
       "repair": { "skills": [ [ "mechanics", 3 ] ], "time": "60 m", "using": [ [ "adhesive", 1 ], [ "plastics", 1 ] ] }
     },
@@ -34,7 +34,7 @@
     "copy-from": "airship_balloon",
     "type": "vehicle_part",
     "name": "external airship balloon",
-    "location": "structural",
+    "location": "structure",
     "//": "Overhead, so don't affect movement but don't board.",
     "extend": { "flags": [ "PROTUSION", "EXTENDABLE", "AISLE", "ROOF", "NOCOLLIDE", "NOCOLLIDEBELOW" ] }
   }

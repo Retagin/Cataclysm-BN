@@ -1,5 +1,49 @@
 #include "mondeath.h"
 
+#include "avatar.h"
+#include "game/bodypart.h"
+#include "calendar.h"
+#include "coordinates.h"
+#include "creature.h"
+#include "enums.h"
+#include "explosion_queue.h"
+#include "fungal_effects.h"
+#include "game.h"
+#include "item/harvest.h"
+#include "item.h"
+#include "item_group.h"
+#include "item/item_stack.h"
+#include "itype.h"
+#include "iuse.h"
+#include "iuse_actor.h"
+#include "event/kill_tracker.h"
+#include "math/line.h"
+#include "make_static.h"
+#include "map/field_type.h"
+#include "map/map.h"
+#include "map_iterator.h"
+#include "mattack_actors.h"
+#include "mattack_common.h"
+#include "messages.h"
+#include "monster.h"
+#include "morale_types.h"
+#include "mtype.h"
+#include "player.h"
+#include "pldata.h"
+#include "math/point.h"
+#include "rng.h"
+#include "sounds.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
+#include "timed_event.h"
+#include "translations.h"
+#include "type_id.h"
+#include "units.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vpart_position.h"
+#include "value_ptr.h"
+#include "weighted_list.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,48 +55,6 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-
-#include "avatar.h"
-#include "bodypart.h"
-#include "calendar.h"
-#include "coordinates.h"
-#include "creature.h"
-#include "enums.h"
-#include "explosion_queue.h"
-#include "field_type.h"
-#include "fungal_effects.h"
-#include "game.h"
-#include "harvest.h"
-#include "item.h"
-#include "item_group.h"
-#include "item_stack.h"
-#include "itype.h"
-#include "iuse.h"
-#include "iuse_actor.h"
-#include "kill_tracker.h"
-#include "line.h"
-#include "make_static.h"
-#include "map.h"
-#include "map_iterator.h"
-#include "mattack_actors.h"
-#include "mattack_common.h"
-#include "messages.h"
-#include "monster.h"
-#include "morale_types.h"
-#include "mtype.h"
-#include "player.h"
-#include "pldata.h"
-#include "point.h"
-#include "rng.h"
-#include "sounds.h"
-#include "string_formatter.h"
-#include "string_id.h"
-#include "timed_event.h"
-#include "translations.h"
-#include "type_id.h"
-#include "units.h"
-#include "value_ptr.h"
-#include "weighted_list.h"
 
 static const efftype_id effect_ai_controlled( "ai_controlled" );
 static const efftype_id effect_amigara( "amigara" );
@@ -93,6 +95,21 @@ static const trait_flag_str_id trait_flag_PRED2( "PRED2" );
 static const trait_flag_str_id trait_flag_PRED3( "PRED3" );
 static const trait_flag_str_id trait_flag_PRED4( "PRED4" );
 
+static const enchantment_value_id ench_val_OVERKILL( "OVERKILL" );
+
+namespace
+{
+
+/// Whether an NBC-sealed vehicle part keeps bile off the creature, like it keeps fields out.
+auto sealed_from_bile( const Creature &critter ) -> bool
+{
+    const auto *const ch = critter.as_character();
+    const auto vp = g->m.veh_at( critter.bub_pos() );
+    return ch && ch->in_vehicle && vp && vp->part_with_feature( VPFLAG_NOFIELDS, true );
+}
+
+} // namespace
+
 void mdeath::normal( monster &z )
 {
     if( z.no_corpse_quiet ) {
@@ -109,7 +126,12 @@ void mdeath::normal( monster &z )
     }
 
     const int max_hp = std::max( z.get_hp_max(), 1 );
-    const float overflow_damage = std::max( -z.get_hp(), 0 );
+    float overflow_damage = -z.get_hp();
+    player *ch = dynamic_cast<player *>( z.get_killer() );
+    if( ch ) {
+        overflow_damage += ch->bonus_from_enchantments( overflow_damage, ench_val_OVERKILL );
+    }
+    overflow_damage = std::max( overflow_damage, 0.0f );
     const float corpse_damage = 2.5 * overflow_damage / max_hp;
     const bool pulverized = corpse_damage > 5 && overflow_damage > z.get_hp_max();
 
@@ -297,7 +319,7 @@ void mdeath::boomer( monster &z )
         }
     }
 
-    if( rl_dist( z.bub_pos(), g->u.bub_pos() ) == 1 ) {
+    if( rl_dist( z.bub_pos(), g->u.bub_pos() ) == 1 && !sealed_from_bile( g->u ) ) {
         g->u.add_env_effect( effect_boomered, body_part_eyes, 2, 24_turns );
     }
 
@@ -324,7 +346,7 @@ void mdeath::boomer_glow( monster &z )
             target->stumble();
             target->moves -= 250;
         }
-        if( Creature *const critter = g->critter_at( dest ) ) {
+        if( Creature *const critter = g->critter_at( dest ); critter && !sealed_from_bile( *critter ) ) {
             critter->add_env_effect( effect_boomered, body_part_eyes, 5, 25_turns );
             for( int i = 0; i < rng( 2, 4 ); i++ ) {
                 const bodypart_str_id &bp = random_body_part();
@@ -607,7 +629,7 @@ void mdeath::amigara( monster &z )
         add_msg( _( "Your obsession with the fault fades away…" ) );
     }
 
-    g->m.spawn_artifact( z.bub_pos() );
+    g->m.spawn_artifact( z.bub_pos(), relicgen_id( "default" ) );
 }
 
 void mdeath::thing( monster &z )
@@ -704,8 +726,13 @@ void mdeath::broken( monster &z )
     g->m.add_item_or_charges( z.bub_pos(), std::move( broken_mon ) );
     //TODO!: push up these temporaries
     if( z.type->has_flag( MF_DROPS_AMMO ) ) {
+        auto processed_ammo_ids = std::set<itype_id> {};
         for( const std::pair<const itype_id, int> &ammo_entry : z.type->starting_ammo ) {
-            if( z.ammo[ammo_entry.first] > 0 ) {
+            for( const auto &slot_ammo_id : z.ammo_slot_items( ammo_entry.first ) ) {
+                if( processed_ammo_ids.contains( slot_ammo_id ) || z.ammo[slot_ammo_id] <= 0 ) {
+                    continue;
+                }
+                processed_ammo_ids.insert( slot_ammo_id );
                 bool spawned = false;
                 for( const std::pair<const std::string, mtype_special_attack> &attack : z.type->special_attacks ) {
                     if( attack.second->id == "gun" ) {
@@ -713,7 +740,7 @@ void mdeath::broken( monster &z )
                                                             ( attack.second.get() )->gun_type );
                         bool same_ammo = false;
                         for( const ammotype &at : gun.ammo_types() ) {
-                            if( at == item::spawn_temporary( ammo_entry.first )->ammo_type() ) {
+                            if( at == item::spawn_temporary( slot_ammo_id )->ammo_type() ) {
                                 same_ammo = true;
                                 break;
                             }
@@ -721,11 +748,11 @@ void mdeath::broken( monster &z )
                         const bool uses_mags = !gun.magazine_compatible().empty();
                         if( same_ammo && uses_mags ) {
                             std::vector<detached_ptr<item>> mags;
-                            int ammo_count = z.ammo[ammo_entry.first];
+                            int ammo_count = z.ammo[slot_ammo_id];
                             while( ammo_count > 0 ) {
                                 detached_ptr<item> mag = item::spawn( gun.type->magazine_default.find( item::spawn_temporary(
-                                        ammo_entry.first )->ammo_type() )->second );
-                                mag->ammo_set( ammo_entry.first,
+                                        slot_ammo_id )->ammo_type() )->second );
+                                mag->ammo_set( slot_ammo_id,
                                                std::min( ammo_count, mag->type->magazine->capacity ) );
                                 ammo_count -= mag->type->magazine->capacity;
                                 mags.push_back( std::move( mag ) );
@@ -737,7 +764,7 @@ void mdeath::broken( monster &z )
                     }
                 }
                 if( !spawned ) {
-                    g->m.spawn_item( z.bub_pos(), ammo_entry.first, z.ammo[ammo_entry.first], 1,
+                    g->m.spawn_item( z.bub_pos(), slot_ammo_id, z.ammo[slot_ammo_id], 1,
                                      calendar::turn );
                 }
             }

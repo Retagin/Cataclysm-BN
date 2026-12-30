@@ -4,9 +4,9 @@
 #include <vector>
 
 #include "coordinates.h"
-#include "json_source_location.h"
-#include "magic.h"
-#include "magic_enchantment.h"
+#include "utils/json_source_location.h"
+#include "magic/magic.h"
+#include "enchantments/enchantment.h"
 #include "translations.h"
 
 class Creature;
@@ -107,9 +107,9 @@ class relic
         // the item's name will be replaced with this if the string is not empty
         translation item_name_override;
 
-        int charges_per_activation;
+        int charges_per_activation = 1;
         // activating an artifact overrides all spell casting costs
-        int moves;
+        int moves = 100;
     public:
         bool operator==( const relic &rhs ) const;
 
@@ -137,6 +137,8 @@ class relic
         }
 
         void check() const;
+
+        void finalize();
 };
 
 namespace relic_funcs

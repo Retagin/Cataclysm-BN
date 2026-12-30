@@ -2,33 +2,10 @@
 
 // IWYU pragma: no_include <cxxabi.h>
 
-#include <algorithm>
-#include <numeric>
-#include <array>
-#include <chrono>
-#include <csignal>
-#include <cstdint>
-#include <cstdlib>
-#include <ctime>
-#include <iomanip>
-#include <iostream>
-#include <iterator>
-#include <limits>
-#include <list>
-#include <map>
-#include <memory>
-#include <optional>
-#include <sstream>
-#include <string>
-#include <unordered_map>
-#include <utility>
-#include <vector>
-#include <fstream>
-
 #include "action.h"
 #include "artifact.h"
 #include "avatar.h"
-#include "bodypart.h"
+#include "game/bodypart.h"
 #include "calendar.h"
 #include "cata_utility.h"
 #include "catacharset.h"
@@ -43,14 +20,14 @@
 #include "coordinates.h"
 #include "cursesdef.h"
 #include "debug.h"
-#include "thread_pool.h"
 #include "effect.h"
-#include "enum_conversions.h"
+#include "utils/enum_conversions.h"
 #include "enums.h"
 #include "faction.h"
 #include "filesystem.h"
 #include "game.h"
 #include "game_constants.h"
+#include "game_info.h"
 #include "game_inventory.h"
 #include "input.h"
 #include "inventory.h"
@@ -59,42 +36,47 @@
 #include "json.h"
 #include "json_export.h"
 #include "language.h"
-#include "magic.h"
-#include "map.h"
-#include "map_extras.h"
+#include "magic/magic.h"
+#include "map/map.h"
+#include "map/mapbuffer_registry.h"
 #include "map_iterator.h"
-#include "mapgen.h"
-#include "mapgendata.h"
+#include "mapgen/map_extras.h"
+#include "mapgen/mapgen.h"
+#include "mapgen/mapgen_constructor.h"
+#include "mapgen/mapgendata.h"
 #include "martialarts.h"
 #include "memory_fast.h"
 #include "messages.h"
-#include "mission.h"
+#include "game/mission.h"
 #include "monster.h"
 #include "monstergenerator.h"
 #include "morale_types.h"
 #include "mtype.h"
 #include "npc.h"
 #include "npc_class.h"
-#include "omdata.h"
 #include "options.h"
 #include "output.h"
-#include "overmap.h"
-#include "overmap_ui.h"
-#include "overmapbuffer.h"
-#include "path_info.h"
+#include "overmap/omdata.h"
+#include "overmap/overmap.h"
+#include "overmap/overmap_special.h"
+#include "overmap/overmap_ui.h"
+#include "overmap/overmapbuffer.h"
+#include "utils/path_info.h"
 #include "pimpl.h"
 #include "player.h"
 #include "pldata.h"
-#include "point.h"
+#include "math/point.h"
 #include "popup.h"
-#include "recipe_dictionary.h"
+#include "relicgen.h"
+#include "craft/recipe_dictionary.h"
 #include "rng.h"
 #include "sounds.h"
-#include "stomach.h"
-#include "string_formatter.h"
-#include "string_id.h"
+#include "item/stomach.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
 #include "string_input_popup.h"
-#include "string_utils.h"
+#include "utils/string_utils.h"
+#include "thread_pool.h"
 #include "trait_group.h"
 #include "translations.h"
 #include "type_id.h"
@@ -102,18 +84,39 @@
 #include "ui_manager.h"
 #include "uistate.h"
 #include "units.h"
-#include "units_utility.h"
+#include "units/units_utility.h"
 #include "utils/url.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "veh_type.h"
-#include "vitamin.h"
-#include "vpart_position.h"
-#include "weather.h"
-#include "weather_gen.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
+#include "item/vitamin.h"
+#include "weather/weather.h"
+#include "weather/weather_gen.h"
 #include "weighted_list.h"
-#include "game_info.h"
-#include "overmap_special.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <iterator>
+#include <limits>
+#include <list>
+#include <map>
+#include <memory>
+#include <numeric>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 static const mtype_id mon_generator( "mon_generator" );
 
@@ -121,9 +124,9 @@ extern std::map<std::string, weighted_int_list<std::shared_ptr<mapgen_function_j
         nested_mapgen;
 
 #if defined(TILES)
-#include "sdl_wrappers.h"
+#include "sdl/sdl_wrappers.h"
 #include "cata_tiles.h"
-#include "dynamic_atlas.h"
+#include "sdl/dynamic_atlas.h"
 #include "sdltiles.h"
 #endif
 
@@ -527,13 +530,11 @@ void spawn_nested_mapgen()
             return;
         }
 
-        map &here = get_map();
-        const tripoint_abs_ms abs_ms = here.bub_to_abs( *where );
+        const auto abs_ms = bub_to_abs( *where );
         const tripoint_abs_omt abs_omt = project_to<coords::omt>( abs_ms );
-        const tripoint_abs_sm abs_sub = project_to<coords::sm>( abs_ms );
 
-        map target_map;
-        target_map.load( abs_sub, true );
+        mapgen_constructor target_map( MAPBUFFER_REGISTRY.get( get_map().get_bound_dimension() ) );
+        target_map.load( abs_omt );
         const auto local_ms = project_remain<coords::omt>( abs_ms ).remainder;
         mapgendata md( abs_omt, target_map, 0.0f, calendar::turn, nullptr,
                        get_overmapbuffer( target_map.get_bound_dimension() ) );
@@ -542,9 +543,9 @@ void spawn_nested_mapgen()
             return;
         }
         const auto nested_offset = point_rel_ms( local_ms.x(), local_ms.y() );
-        ( *ptr )->nest( md, nested_offset );
+        ( *ptr )->nest( md, nested_offset, 0 );
         g->load_npcs();
-        here.invalidate_map_cache( g->get_levz() );
+        get_map().invalidate_map_cache( g->get_levz() );
     }
 }
 
@@ -555,9 +556,9 @@ static Character &pick_character( Character &preselected )
     int charnum = 0;
     charmenu.addentry( charnum++, true, MENU_AUTOASSIGN, "%s", _( "You" ) );
     locations.emplace_back( g->u.bub_pos() );
-    for( const npc &guy : g->all_npcs() ) {
-        charmenu.addentry( charnum++, true, MENU_AUTOASSIGN, guy.name );
-        locations.emplace_back( guy.bub_pos() );
+    for( const npc &npc_ : g->all_npcs() ) {
+        charmenu.addentry( charnum++, true, MENU_AUTOASSIGN, npc_.name );
+        locations.emplace_back( npc_.bub_pos() );
     }
     avatar &u = get_avatar();
     u.view_offset = u.bub_pos() - preselected.bub_pos();
@@ -996,7 +997,7 @@ void character_edit_menu( Character &c )
 
             const auto &vits = vitamin::all();
             for( const auto &v : vits ) {
-                smenu.addentry( -1, true, 0, "%s: %d", v.second.name(), p.vitamin_get( v.first ) );
+                smenu.addentry( -1, true, 0, "%s: %d", v.name(), p.vitamin_get( v.id ) );
             }
 
             smenu.query();
@@ -1038,8 +1039,8 @@ void character_edit_menu( Character &c )
                         smenu.ret < static_cast<int>( vits.size() + non_vitamin_entries ) ) {
                         auto iter = std::next( vits.begin(), smenu.ret - non_vitamin_entries );
                         if( query_int( value, _( "Set %s to?  Currently: %d" ),
-                                       iter->second.name(), p.vitamin_get( iter->first ) ) ) {
-                            p.vitamin_set( iter->first, value );
+                                       iter->name(), p.vitamin_get( iter->id ) ) ) {
+                            p.vitamin_set( iter->id, value );
                         }
                     }
             }
@@ -1112,7 +1113,6 @@ void character_edit_menu( Character &c )
                     if( p.is_mounted() ) {
                         p.mounted_creature->setpos( *newpos );
                     }
-                    g->update_map( g->u );
                 }
             }
         }
@@ -1612,10 +1612,10 @@ void debug()
                 get_option<bool>( "RANDOM_NPC" ) ? _( "NPCs are going to spawn." ) :
                 _( "NPCs are NOT going to spawn." ),
                 g->num_creatures() );
-            for( const npc &guy : g->all_npcs() ) {
-                auto t = guy.abs_sm_pos();
-                add_msg( m_info, _( "%s: map ( %d:%d ) pos ( %d:%d )" ), guy.name, t.x(),
-                         t.y(), guy.bub_pos().x(), guy.bub_pos().y() );
+            for( const npc &npc_ : g->all_npcs() ) {
+                auto t = npc_.abs_sm_pos();
+                add_msg( m_info, _( "%s: map ( %d:%d ) pos ( %d:%d )" ), npc_.name, t.x(),
+                         t.y(), npc_.bub_pos().x(), npc_.bub_pos().y() );
             }
 
             add_msg( m_info, _( "(you: %d:%d)" ), u.bub_pos().x(), u.bub_pos().y() );
@@ -1683,9 +1683,9 @@ void debug()
         }
         break;
         case DEBUG_KILL_NPCS:
-            for( npc &guy : g->all_npcs() ) {
-                add_msg( _( "%s's head implodes!" ), guy.name );
-                guy.set_part_hp_cur( bodypart_id( "head" ), 0 );
+            for( npc &npc_ : g->all_npcs() ) {
+                add_msg( _( "%s's head implodes!" ), npc_.name );
+                npc_.set_part_hp_cur( bodypart_id( "head" ), 0 );
             }
             break;
 
@@ -1722,8 +1722,8 @@ void debug()
                     auto dest = u.bub_pos();
                     uilist veh_cond_menu;
                     veh_cond_menu.text = _( "Vehicle condition" );
-                    veh_cond_menu.addentry( 0, true, MENU_AUTOASSIGN, _( "Light damage" ) );
                     veh_cond_menu.addentry( 1, true, MENU_AUTOASSIGN, _( "Undamaged" ) );
+                    veh_cond_menu.addentry( 0, true, MENU_AUTOASSIGN, _( "Light damage" ) );
                     veh_cond_menu.addentry( 2, true, MENU_AUTOASSIGN, _( "Disabled (tires or engine)" ) );
                     veh_cond_menu.query();
 
@@ -1751,7 +1751,7 @@ void debug()
                 artifact_natural_property prop = static_cast<artifact_natural_property>( rng( ARTPROP_NULL + 1,
                                                  ARTPROP_MAX - 1 ) );
                 m.create_anomaly( *center, prop );
-                m.spawn_natural_artifact( *center, prop );
+                m.spawn_artifact( *center, relicgen::relicgen_from_natural( prop ) );
             }
             break;
 
@@ -1813,17 +1813,16 @@ void debug()
             wind_speed_menu.addentry( 0, true, MENU_AUTOASSIGN, weather.wind_direction_override ?
                                       _( "Disable speed forcing" ) : _( "Keep normal wind speed" ) );
             int count = 1;
-            for( int speed = 0; speed <= 100; speed += 10 ) {
-                std::string speedstring = std::to_string( speed ) + " " + velocity_units( VU_WIND );
-                wind_speed_menu.addentry( count, true, MENU_AUTOASSIGN, speedstring );
+            for( auto speed = 0; speed <= 150; speed += 15 ) {
+                wind_speed_menu.addentry( count, true, MENU_AUTOASSIGN, string_format( "%.1f %s",
+                                          convert_velocity( 100 * speed, VU_WIND ), velocity_units( VU_WIND ) ) );
                 count += 1;
             }
             wind_speed_menu.query();
             if( wind_speed_menu.ret == 0 ) {
                 weather.windspeed_override = std::nullopt;
             } else if( wind_speed_menu.ret >= 0 && wind_speed_menu.ret < 12 ) {
-                int selected_wind_speed = ( wind_speed_menu.ret - 1 ) * 10;
-                weather.windspeed_override = selected_wind_speed;
+                weather.windspeed_override = units::from_kmh( ( wind_speed_menu.ret - 1 ) * 15 );
                 weather.set_nextweather( calendar::turn );
             }
         }
@@ -2157,11 +2156,9 @@ void debug()
             if( mx_choice >= 0 && mx_choice < static_cast<int>( mx_str.size() ) ) {
                 const tripoint_abs_omt where_omt( ui::omap::choose_point() );
                 if( where_omt != overmap::invalid_tripoint ) {
-                    tripoint_abs_sm where_sm = project_to<coords::sm>( where_omt );
-                    tinymap mx_map;
-                    // TODO: fix point types
-                    mx_map.load( where_sm, false );
-                    MapExtras::apply_function( mx_str[mx_choice], mx_map, where_sm );
+                    mapgen_constructor mx_map( MAPBUFFER_REGISTRY.get( m.get_bound_dimension() ) );
+                    mx_map.load( where_omt );
+                    MapExtras::apply_function( mx_str[mx_choice], mx_map, where_omt );
                     g->load_npcs();
                     m.invalidate_map_cache( g->get_levz() );
                 }
@@ -2189,13 +2186,13 @@ void debug()
             break;
         }
         case DEBUG_PRINT_NPC_MAGIC: {
-            for( npc &guy : g->all_npcs() ) {
-                const std::vector<spell_id> spells = guy.magic->spells();
+            for( npc &npc_ : g->all_npcs() ) {
+                const std::vector<spell_id> spells = npc_.magic->spells();
                 if( spells.empty() ) {
-                    std::cout << guy.disp_name() << " does not know any spells." << '\n';
+                    std::cout << npc_.disp_name() << " does not know any spells." << '\n';
                     continue;
                 }
-                std::cout << guy.disp_name() << "knows : ";
+                std::cout << npc_.disp_name() << "knows : ";
                 int counter = 1;
                 for( const spell_id &sp : spells ) {
                     std::cout << sp->name.translated() << " ";
@@ -2327,9 +2324,7 @@ void debug()
         }
         case DEBUG_DUMP_TILES: {
 #if defined(TILES) && defined(DYNAMIC_ATLAS)
-            tilecontext->current_tileset()->texture_atlas()->readback_load();
             tilecontext->current_tileset()->texture_atlas()->readback_dump( PATH_INFO::config_dir() );
-            tilecontext->current_tileset()->texture_atlas()->readback_clear();
 #endif
             break;
         }

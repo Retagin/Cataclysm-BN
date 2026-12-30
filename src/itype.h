@@ -1,6 +1,28 @@
 #pragma once
 
+#include "game/bodypart.h" // body_part::num_bp
+#include "calendar.h"
+#include "catalua_type_operators.h"
+#include "color.h" // nc_color
+#include "coordinates.h"
+#include "game/damage.h"
+#include "data_vars.h"
+#include "enums.h" // point
+#include "explosion.h"
+#include "game_constants.h"
+#include "hsv_color.h"
+#include "iuse.h" // use_function
+#include "map/mapdata.h"
+#include "pldata.h" // addiction
+#include "math/shape.h"
+#include "item/stomach.h"
+#include "translations.h"
+#include "type_id.h"
+#include "units.h"
+#include "value_ptr.h"
+
 #include <array>
+#include <climits>
 #include <iosfwd>
 #include <map>
 #include <memory>
@@ -10,26 +32,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "bodypart.h" // body_part::num_bp
-#include "calendar.h"
-#include "catalua_type_operators.h"
-#include "coordinates.h"
-#include "color.h" // nc_color
-#include "damage.h"
-#include "data_vars.h"
-#include "enums.h" // point
-#include "explosion.h"
-#include "game_constants.h"
-#include "iuse.h" // use_function
-#include "mapdata.h"
-#include "pldata.h" // add_type
-#include "shape.h"
-#include "stomach.h"
-#include "translations.h"
-#include "type_id.h"
-#include "units.h"
-#include "value_ptr.h"
-
 class Item_factory;
 class item;
 class JsonObject;
@@ -38,8 +40,10 @@ class lua_iwieldable_actor;
 class lua_iwearable_actor;
 class lua_iequippable_actor;
 class lua_istate_actor;
+class lua_iconsume_actor;
 class lua_imelee_actor;
 class lua_iranged_actor;
+class lua_itrap_actor;
 class player;
 class relic;
 template <typename E> struct enum_traits;
@@ -115,7 +119,6 @@ struct islot_tool {
     int charge_factor = 1;
     int charges_per_use = 0;
     int turns_per_charge = 0;
-    int turns_active = 0;
     int power_draw = 0;
     int ups_eff_mult = 1;
     int ups_recharge_rate = 5;
@@ -150,7 +153,7 @@ struct islot_comestible {
         int addict = 0;
 
         /** effects of addiction */
-        add_type add = add_type::NONE;
+        addiction_type_id add;
 
         /** stimulant effect */
         int stim = 0;
@@ -327,6 +330,11 @@ struct islot_armor {
     std::vector<std::string> valid_mods;
     // Layer, encumbrance and coverage information.
     std::vector<armor_portion_data> data;
+
+    // NOTE: Theoretically this will one day become clothing modifications
+    // Today is not that day, but this will set a suitable framework
+    std::map<flag_id, int> provides_slot;
+    std::map<flag_id, int> consumes_slot;
 };
 
 struct islot_pet_armor {
@@ -347,7 +355,7 @@ struct islot_pet_armor {
      */
     units::volume storage = 0_ml;
     /**
-     * The maximum volume a pet can be and wear this armor
+     * The maximum volume a pet can be and wear this armor (exclusive)
      */
     units::volume max_vol = 0_ml;
     /**
@@ -472,12 +480,6 @@ struct common_ranged_data {
     * A bonus of 0.25 is +25% damage, up to the crit mult max.
     */
     double aimedcritbonus = 0.0;
-    /**
-    * Speed of the projectile, in meters per second. Speed of sound in game is roughly 331
-    * Supersonic projectiles can not be fully suppressed.
-    * This is placed here so that guns and gunmods can effect projectile speed.
-    */
-    int speed = 1000;
 };
 
 struct islot_engine {
@@ -545,13 +547,18 @@ struct islot_gun : common_ranged_data {
      * Volume of the noise made when reloading this weapon.
      * Base reload volume set to 40dB spl. Below 20dB spl is effectively silent.
      */
-    int reload_noise_volume = 40;
+    units::sound reload_noise_volume = 40_dB;
 
     /** Maximum aim achievable using base weapon sights */
     int sight_dispersion = 30;
 
-    /** Modifies base loudness as provided by the currently loaded ammo */
+    /** Modifies base loudness as provided by the currently loaded ammo. Measured in dB spl */
     int loudness = 0;
+    /**
+    * Modification to the base speed of the weapon projectile, in meters per second. Speed of sound in game is roughly 343 m/s
+    * Supersonic projectiles can not be fully suppressed.
+    */
+    int speed = 0;
 
     /**
      * If this uses UPS charges, how many (per shoot), 0 for no UPS charges at all.
@@ -627,8 +634,13 @@ struct islot_gunmod : common_ranged_data {
      */
     int aim_speed = -1;
 
-    /** Modifies base loudness as provided by the currently loaded ammo */
+    /** Modifies base loudness as provided by the currently loaded ammo. Measured in dB spl */
     int loudness = 0;
+    /**
+    * Modification to the base speed of the weapon projectile, in meters per second. Speed of sound in game is roughly 343 m/s
+    * Supersonic projectiles can not be fully suppressed.
+    */
+    int speed = 0;
 
     /** How many moves does this gunmod take to install? */
     int install_time = 0;
@@ -647,6 +659,9 @@ struct islot_gunmod : common_ranged_data {
 
     /** Increases gun weight by this many times */
     float weight_multiplier = 1.0f;
+
+    /** Increases gun volume by this many times (replaces COLLAPSIBLE_STOCK flag) */
+    float volume_multiplier = 1.0f;
 
     /** Firing modes added to or replacing those of the base gun */
     std::map<gun_mode_id, gun_modifier_data> mode_modifier;
@@ -753,6 +768,15 @@ struct islot_ammo : common_ranged_data {
      * appropriate value is calculated based upon the other properties of the ammo
      */
     int loudness = -1;
+    /**
+    * Speed of the projectile, in meters per second. Speed of sound in game is roughly 343 m/s
+    * Supersonic projectiles can not be fully suppressed.
+    * This is placed here so that guns and gunmods can effect projectile speed.
+    */
+    int speed = 1000;
+
+    /** Explosive ammo effects need this much distance from the shooter to trigger */
+    int arming_dist = 0;
 
     /** Recoil (per shot), roughly equivalent to kinetic energy (in Joules) */
     int recoil = 0;
@@ -839,6 +863,15 @@ struct islot_seed {
      * Terrain tag required to plant the seed.
      */
     std::string required_terrain_flag = "PLANTABLE";
+    /**
+     * Optional Lua callback (prefixed "lua:") that fully replaces the hardcoded
+     * harvest behavior when a plant grown from this seed is harvested.
+     */
+    std::string harvest_action;
+    /// Flags copied from the planted item to harvested fruits and seeds, excluding byproducts.
+    std::vector<flag_id> harvest_inherit_flags;
+    /// Copy the planted item's poison value to harvested fruits and seeds.
+    bool harvest_inherit_poison = false;
     islot_seed() = default;
 
     /**
@@ -893,7 +926,10 @@ class islot_milling
 
 struct attack_statblock {
     int to_hit = 0;
+    int min_range = 0;
+    int max_range = INT_MAX;
     damage_instance damage;
+    skill_id melee_skill() const;
 };
 
 struct itype {
@@ -993,13 +1029,18 @@ struct itype {
         /** Action to take BEFORE the item is placed on map. If it returns non-zero, item won't be placed. */
         use_function drop_action;
 
+        /** Field to spread when a liquid is spilled onto ordinary ground. */
+        field_type_id spill_field;
+
         /** Lua callback actors (non-owning, owned by Item_factory) */
         const lua_iwieldable_actor *iwieldable_callbacks = nullptr;
         const lua_iwearable_actor *iwearable_callbacks = nullptr;
         const lua_iequippable_actor *iequippable_callbacks = nullptr;
         const lua_istate_actor *istate_callbacks = nullptr;
+        const lua_iconsume_actor *iconsume_callbacks = nullptr;
         const lua_imelee_actor *imelee_callbacks = nullptr;
         const lua_iranged_actor *iranged_callbacks = nullptr;
+        const lua_itrap_actor *itrap_callbacks = nullptr;
 
         /** Fields to emit when item is in active state */
         std::set<emit_id> emits;
@@ -1081,6 +1122,7 @@ struct itype {
         int m_to_hit  = 0;  // To-hit bonus for melee combat; -5 to 5 is reasonable
 
         unsigned light_emission = 0;   // Exactly the same as item_tags LIGHT_*, this is for lightmap.
+        std::optional<RGBColor> light_color;
 
         /** If set via JSON forces item category to this (preventing automatic assignment) */
         item_category_id category_force;
@@ -1131,6 +1173,8 @@ struct itype {
         const itype_id &get_id() const;
 
         bool count_by_charges() const;
+        // Separate check for stackable generics, for functions that are allowed to treat them separately from ammo or comestibles.
+        bool is_stackable() const;
 
         int charges_default() const;
 

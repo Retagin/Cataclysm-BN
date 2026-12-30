@@ -1,23 +1,14 @@
 #include "computer_session.h"
 
-#include <algorithm>
-#include <cstdlib>
-#include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <utility>
-
 #include "avatar.h"
 #include "calendar.h"
 #include "character_id.h"
 #include "color.h"
 #include "debug.h"
 #include "enums.h"
-#include "event.h"
-#include "event_bus.h"
+#include "event/event.h"
+#include "event/event_bus.h"
 #include "explosion.h"
-#include "field_type.h"
 #include "flag.h"
 #include "game.h"
 #include "game_constants.h"
@@ -26,24 +17,25 @@
 #include "int_id.h"
 #include "item.h"
 #include "item_contents.h"
-#include "line.h"
-#include "map.h"
+#include "math/line.h"
+#include "map/field_type.h"
+#include "map/map.h"
+#include "map/mapdata.h"
 #include "map_iterator.h"
-#include "mapdata.h"
 #include "messages.h"
-#include "mission.h"
+#include "game/mission.h"
 #include "monster.h"
 #include "mtype.h"
 #include "options.h"
 #include "output.h"
-#include "overmap.h"
-#include "overmapbuffer.h"
+#include "overmap/overmap.h"
+#include "overmap/overmapbuffer.h"
 #include "player.h"
-#include "point.h"
+#include "math/point.h"
 #include "rng.h"
 #include "sounds.h"
-#include "string_formatter.h"
-#include "string_id.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
 #include "text_snippets.h"
 #include "timed_event.h"
 #include "translations.h"
@@ -51,6 +43,15 @@
 #include "type_id.h"
 #include "ui.h"
 #include "ui_manager.h"
+#include "utils/success_chance.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
 
 static const efftype_id effect_amigara( "amigara" );
 
@@ -114,6 +115,7 @@ void computer_session::use()
             return;
         }
         print_error( "%s", comp.access_denied );
+        warn_if_unhackable( g->u, comp.security );
         switch( query_ynq( _( "Bypass security?" ) ) ) {
             case ynq::quit:
                 reset_terminal();
@@ -171,6 +173,7 @@ void computer_session::use()
         // Once you trip the security, you have to roll every time you want to do something
         if( current.security + comp.alerts > 0 ) {
             print_error( _( "Password required." ) );
+            warn_if_unhackable( g->u, current.security );
             if( query_bool( _( "Hack into system?" ) ) ) {
                 if( !hack_attempt( g->u, current.security ) ) {
                     activate_random_failure();
@@ -192,34 +195,36 @@ void computer_session::use()
     reset_terminal(); // This should have been done by now, but just in case.
 }
 
-bool computer_session::hack_attempt( Character &who, int Security )
+auto computer_session::hack_attempt( Character &who, int Security ) -> bool
 {
     if( Security == -1 ) {
         Security = comp.security;    // Set to main system security if no value passed
     }
-    const int hack_skill = who.get_skill_level( skill_computer );
+    const auto hack_skill = who.get_skill_level( skill_computer );
+    Security = effective_security( Security );
 
+    who.moves -= 10 * ( 5 + Security * 2 ) / std::max( 1, hack_skill + 1 );
+    const auto successful_attempt = success_chance::computer_hack( { .computer = hack_skill, .intelligence = who.int_cur },
+                                    Security );
+    who.practice( skill_computer, successful_attempt ? ( 15 + Security * 3 ) : 7 );
+    return successful_attempt;
+}
+
+auto computer_session::effective_security( const int security ) const -> int
+{
     // Every time you dig for lab notes, (or, in future, do other suspicious stuff?)
     // +2 dice to the system's hack-resistance
     // So practical max files from a given terminal = 5, at 10 Computer
-    if( comp.alerts > 0 ) {
-        Security += ( comp.alerts * 2 );
-    }
+    return security + std::max( 0, comp.alerts * 2 );
+}
 
-    who.moves -= 10 * ( 5 + Security * 2 ) / std::max( 1, hack_skill + 1 );
-    int player_roll = hack_skill;
-    ///\EFFECT_INT <8 randomly penalizes hack attempts, 50% of the time
-    if( who.int_cur < 8 && one_in( 2 ) ) {
-        player_roll -= rng( 0, 8 - who.int_cur );
-        ///\EFFECT_INT >8 randomly benefits hack attempts, 33% of the time
-    } else if( who.int_cur > 8 && one_in( 3 ) ) {
-        player_roll += rng( 0, who.int_cur - 8 );
+auto computer_session::warn_if_unhackable( const Character &who, const int security ) -> void
+{
+    const auto best = success_chance::hacker{ .computer = who.get_skill_level( skill_computer ), .intelligence = who.int_cur, .best = true };
+    if( !success_chance::computer_hack( best, effective_security( security ) ) ) {
+        print_error(
+            _( "Your computer skill and intelligence are too low to ever bypass this security." ) );
     }
-
-    ///\EFFECT_COMPUTER increases chance of successful hack attempt, vs Security level
-    bool successful_attempt = ( dice( player_roll, 6 ) >= dice( Security, 6 ) );
-    who.practice( skill_computer, successful_attempt ? ( 15 + Security * 3 ) : 7 );
-    return successful_attempt;
 }
 
 static item *pick_usb()
@@ -237,12 +242,9 @@ static item *pick_usb()
 
 static void remove_submap_turrets()
 {
-    map &here = get_map();
     for( monster &critter : g->all_monsters() ) {
         // Check 1) same overmap coords, 2) turret, 3) hostile
-        if( project_to<coords::omt>( here.bub_to_abs( critter.bub_pos() ) ) == project_to<coords::omt>
-            ( here.bub_to_abs(
-                  g->u.bub_pos() ) ) &&
+        if( project_to<coords::omt>( critter.abs_pos() ) == project_to<coords::omt>( g->u.abs_pos() ) &&
             critter.has_flag( MF_CONSOLE_DESPAWN ) &&
             critter.attitude_to( g->u ) == Attitude::A_HOSTILE ) {
             g->remove_zombie( critter );

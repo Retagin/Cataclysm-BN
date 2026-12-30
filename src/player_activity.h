@@ -12,7 +12,7 @@
 #include "activity_speed.h"
 #include "enums.h"
 #include "memory_fast.h"
-#include "point.h"
+#include "math/point.h"
 #include "safe_reference.h"
 #include "type_id.h"
 
@@ -25,6 +25,8 @@ class player;
 class translation;
 class activity_ptr;
 class npc;
+
+auto activity_uses_calendar_duration_progress( const activity_id &id ) -> bool;
 
 class player_activity
 {
@@ -41,7 +43,7 @@ class player_activity
         /** Unlocks the activity, or deletes it if it's already gone. */
         void resolve_active();
 
-        std::vector<npc *> assistants_;
+        std::vector<weak_ptr_fast<npc>> assistants_;
         //Cuz game code is borked
         std::set<int> assistants_ids_;
 
@@ -116,7 +118,7 @@ class player_activity
             return moves_left <= 0;
         }
         //Wrapper func to return assistants array properly
-        inline std::vector<npc *> &assistants();
+        std::vector<weak_ptr_fast<npc>> &assistants();
         /*
         * Members to work with activity_actor.
         */
@@ -144,12 +146,8 @@ class player_activity
         bool rooted() const {
             return type != activity_id::NULL_ID() && type->rooted();
         }
-        auto has_idle_bubble_effect() const -> bool {
-            return type != activity_id::NULL_ID() &&
-                   type->bubble_effect() == activity_bubble_effect::idle;
-        }
-        auto has_special_turns() const -> bool {
-            return type != activity_id::NULL_ID() && type->special();
+        auto time_skip() const -> bool {
+            return type != activity_id::NULL_ID() && type->time_skip();
         }
         auto light_affected() const -> bool {
             return type != activity_id::NULL_ID() && type->light_affected();
@@ -163,6 +161,14 @@ class player_activity
 
         const translation &get_verb() const {
             return type->verb();
+        }
+
+        float get_rest_amount() const {
+            return type->rest_amount();
+        }
+
+        bool get_suppress_comfort() const {
+            return type->suppress_comfort();
         }
 
         int get_value( size_t index, int def = 0 ) const;
@@ -182,7 +188,7 @@ class player_activity
 
         //Fills assistant vector with applicable assistants
         void get_assistants( const Character &who );
-        static std::vector<npc *> get_assistants( const Character &who, unsigned short max );
+        static std::vector<weak_ptr_fast<npc>> get_assistants( const Character &who, unsigned short max );
 
         /**
          * Helper that returns an activity specific progress message.
@@ -232,4 +238,3 @@ class player_activity
     private:
         std::vector<safe_reference<item>> tools_;
 };
-

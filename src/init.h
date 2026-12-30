@@ -134,10 +134,12 @@ class DynamicDataLoader
          * that file, don't check extension).
          * @param src String identifier for mod this data comes from
          * @param ui Finalization status display.
+         * @param mod_interactions Ignore or load folders under `mod_interactions`
          * @throws std::exception on all kind of errors.
          */
         /*@{*/
-        void load_data_from_path( const std::string &path, const std::string &src, loading_ui &ui );
+        void load_data_from_path( const std::string &path, const std::string &src, loading_ui &ui,
+                                  const bool mod_interactions = true );
         /*@}*/
         /**
          * Deletes and unloads all the data previously loaded with
@@ -155,6 +157,13 @@ class DynamicDataLoader
          * game should *not* proceed in that case.
          */
         void finalize_loaded_data( loading_ui &ui );
+
+        /**
+         *  Loads all deferred data from generic factory loading
+         *  Done in a block here in case ::finalize for any member
+         *  Depends on others having their deferred loading done
+         */
+        void load_all_deferred( loading_ui &ui );
 
         /**
          * Loads and then removes entries from @param data
@@ -196,10 +205,9 @@ void load_core_bn_modfiles();
 /**
  * Load & finalize modlist needed for the current world.
  * @param ui structure for load progress display
- * @param artifact_file file with per-world artifact definitions
  * @throw std::exception if the loaded data is not valid.
  */
-void load_world_modfiles( loading_ui &ui, const world *world, const std::string &artifacts_file );
+void load_world_modfiles( loading_ui &ui, const world *world );
 
 /**
  * Load soundpack.

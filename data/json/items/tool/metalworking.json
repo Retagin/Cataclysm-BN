@@ -69,7 +69,7 @@
     "material": "steel",
     "symbol": ";",
     "color": "dark_gray",
-    "ammo": "charcoal",
+    "ammo": [ "charcoal", "coal" ],
     "qualities": [ [ "SAW_M", 2 ], [ "SAW_M_FINE", 1 ] ],
     "sub": "forge",
     "max_charges": 500,
@@ -86,6 +86,7 @@
           "aluminum",
           "copper",
           "bronze",
+          "brass",
           "silver",
           "gold",
           "platinum",
@@ -202,6 +203,7 @@
           "aluminum",
           "copper",
           "bronze",
+          "brass",
           "silver",
           "gold",
           "platinum",
@@ -217,9 +219,7 @@
       }
     ],
     "flags": [ "ALLOWS_REMOTE_USE" ],
-    "magazines": [
-      [ "battery", [ "heavy_battery_cell", "heavy_plus_battery_cell", "heavy_atomic_battery_cell", "heavy_disposable_cell" ] ]
-    ],
+    "magazines": [ [ "battery", [ "heavy_battery_cell" ] ] ],
     "magazine_well": "1000 ml"
   },
   {
@@ -241,9 +241,7 @@
     "ammo": "battery",
     "charges_per_use": 20,
     "flags": [ "ALLOWS_REMOTE_USE" ],
-    "magazines": [
-      [ "battery", [ "heavy_battery_cell", "heavy_plus_battery_cell", "heavy_atomic_battery_cell", "heavy_disposable_cell" ] ]
-    ],
+    "magazines": [ [ "battery", [ "heavy_battery_cell" ] ] ],
     "magazine_well": "1000 ml"
   },
   {

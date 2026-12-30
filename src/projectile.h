@@ -5,10 +5,10 @@
 #include <string>
 #include <vector>
 
-#include "damage.h"
+#include "game/damage.h"
 #include "coordinates.h"
-#include "string_id.h"
-#include "detached_ptr.h"
+#include "utils/string_id.h"
+#include "utils/detached_ptr.h"
 
 class Creature;
 struct explosion_data;
@@ -37,7 +37,8 @@ struct projectile {
         * A value of 0.5 is +50%
         */
         double aimedcritbonus = 0.0;
-
+        // Can be set by ammo, if present explosive ammo effects will not trigger unless it made it farther than this distance.
+        int arming_dist = 0;
 
         /**
          * Returns an item that should be dropped or an item for which is_null() is true
@@ -71,6 +72,9 @@ struct projectile {
         void add_effect( const ammo_effect_str_id &id ) {
             proj_effects.insert( id );
         }
+        void remove_effect( const ammo_effect_str_id &id ) {
+            proj_effects.erase( id );
+        }
 
     private:
         // Actual item used (to drop contents etc.).
@@ -90,10 +94,13 @@ struct dealt_projectile_attack {
     bool suppress_damage_message = false;
 };
 
+auto apply_ammo_trail_effects( const tripoint_bub_ms &p,
+                               const std::set<ammo_effect_str_id> &effects,
+                               double chance_multiplier ) -> void;
 void apply_ammo_effects( const tripoint_bub_ms &p, const std::set<ammo_effect_str_id> &effects,
-                         Creature *source );
+                         Creature *source, bool suppress_explosions = false );
 // Legacy. TODO: Remove
 void apply_ammo_effects( const tripoint_bub_ms &p, const std::set<std::string> &effects,
-                         Creature *source );
+                         Creature *source, bool suppress_explosions = false );
 int max_aoe_size( const std::set<ammo_effect_str_id> &tags );
 int max_aoe_size( const std::set<std::string> &tags );

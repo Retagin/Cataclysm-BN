@@ -1,24 +1,24 @@
 #include "auto_note.h"
 
-#include <iostream>
-#include <memory>
-
 #include "cata_utility.h"
 #include "color.h"
 #include "cursesdef.h"
 #include "filesystem.h"
 #include "fstream_utils.h"
 #include "game.h"
-#include "generic_factory.h"
+#include "utils/generic_factory.h"
 #include "input.h"
 #include "json.h"
-#include "map_extras.h"
+#include "mapgen/map_extras.h"
 #include "options.h"
 #include "output.h"
-#include "point.h"
+#include "math/point.h"
 #include "translations.h"
 #include "ui_manager.h"
 #include "world.h"
+
+#include <iostream>
+#include <memory>
 
 namespace auto_notes
 {

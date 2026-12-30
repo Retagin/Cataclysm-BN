@@ -1,13 +1,18 @@
 #pragma once
 
+#include <cstdint>
+
+#include "action.h"
 #include "coordinates.h"
 #include "calendar.h"
-#include "catalua_coord.h"
+#include "catalua/catalua_coord.h"
 #include "catalua_luna.h"
-#include "mission.h"
+#include "hsv_color.h"
+#include "game/mission.h"
 #include "type_id.h"
 #include "concepts_utility.h"
 
+enum action : int;
 enum Attitude : int;
 enum body_part : int;
 enum character_movemode : int;
@@ -31,6 +36,8 @@ enum art_effect_passive : int;
 enum vitamin_type : int;
 enum class ot_match_type : int;
 enum moon_phase : int;
+enum class precip_class : int;
+enum class sun_intensity_type : int;
 
 namespace sfx
 {
@@ -46,12 +53,16 @@ class distribution_grid;
 class distribution_grid_tracker;
 class effect;
 class overmapbuffer;
+class enchantment;
+class enchantment_value;
+class enchantment_flag;
 class effect_type;
 class item;
 class item_stack;
 class ma_technique;
 class ma_buff;
 class map;
+class mapgen_constructor;
 class mapgendata;
 class map_stack;
 class material_type;
@@ -59,8 +70,10 @@ class mission;
 class monster;
 class npc;
 class player;
+class perk;
 class query_popup;
 class recipe;
+class scenario;
 class Skill;
 class SkillLevel;
 class SkillLevelMap;
@@ -69,7 +82,6 @@ class spell;
 class string_input_popup;
 class time_duration;
 class time_point;
-class tinymap;
 class uilist;
 class relic;
 struct bionic;
@@ -80,6 +92,7 @@ struct dealt_damage_instance;
 struct fake_spell;
 struct field_type;
 struct mutation_branch;
+struct mutation_category_trait;
 struct mission_type;
 struct npc_opinion;
 struct npc_personality;
@@ -87,10 +100,13 @@ struct omt_find_params;
 struct oter_t;
 struct species_type;
 struct trap;
-struct MonsterGroup;
+struct weather_type;
+struct weather_state;
+class MonsterGroup;
 struct uilist_entry;
 struct book_recipe;
 struct MonsterGroupEntry;
+struct harvest_entry;
 struct mongroup;
 class ammunition_type;
 struct ammo_effect;
@@ -108,6 +124,7 @@ struct explosion_data;
 struct requirement_data;
 class inventory;
 class known_magic;
+struct RGBColor;
 
 namespace units
 {
@@ -124,7 +141,13 @@ class mass_in_milligram_tag;
 using mass = quantity<std::int64_t, mass_in_milligram_tag>;
 
 class volume_in_milliliter_tag;
-using volume = quantity<int, volume_in_milliliter_tag>;
+using volume = quantity<std::int64_t, volume_in_milliliter_tag>;
+
+class sound_in_decibel_tag;
+using sound = quantity<int, sound_in_decibel_tag>;
+
+class temperature_in_millidegree_celsius_tag;
+using temperature = quantity<int, temperature_in_millidegree_celsius_tag>;
 } // namespace units
 
 struct islot_container;
@@ -178,6 +201,7 @@ LUNA_VAL( Character, "Character" );
 LUNA_VAL( character_id, "CharacterId" );
 LUNA_VAL( color_id, "Color" );
 LUNA_VAL( Creature, "Creature" );
+LUNA_VAL( weather_state, "WeatherState" );
 LUNA_VAL( damage_instance, "DamageInstance" );
 LUNA_VAL( damage_unit, "DamageUnit" );
 LUNA_VAL( dealt_damage_instance, "DealtDamageInstance" );
@@ -187,12 +211,14 @@ LUNA_VAL( distribution_grid_tracker, "DistributionGridTracker" );
 LUNA_PTR_VAL( item, "Item" );
 LUNA_VAL( item_stack, "ItemStack" );
 LUNA_VAL( map, "Map" );
+LUNA_VAL( mapgen_constructor, "MapgenConstructor" );
 LUNA_VAL( mapgendata, "MapgenData" );
 LUNA_VAL( map_stack, "MapStack" );
 LUNA_VAL( mission, "Mission" );
 LUNA_VAL( mission_type, "MissionType" );
 LUNA_VAL( monster, "Monster" );
 LUNA_VAL( MonsterGroupEntry, "MonsterGroupEntry" );
+LUNA_VAL( harvest_entry, "HarvestEntry" );
 LUNA_VAL( mongroup, "Mongroup" );
 LUNA_VAL( npc, "Npc" );
 LUNA_VAL( npc_opinion, "NpcOpinion" );
@@ -210,14 +236,15 @@ LUNA_VAL( spell, "Spell" )
 LUNA_VAL( known_magic, "KnownMagic" )
 LUNA_VAL( time_duration, "TimeDuration" );
 LUNA_VAL( time_point, "TimePoint" );
-LUNA_VAL( tinymap, "Tinymap" );
 LUNA_VAL( tripoint, "Tripoint" );
 LUNA_VAL( uilist, "UiList" );
 LUNA_VAL( uilist_entry, "UiListEntry" );
 LUNA_VAL( units::angle, "Angle" );
 LUNA_VAL( units::energy, "Energy" );
 LUNA_VAL( units::mass, "Mass" );
+LUNA_VAL( units::temperature, "Temperature" );
 LUNA_VAL( units::volume, "Volume" );
+LUNA_VAL( units::sound, "Sound" );
 LUNA_VAL( relic, "Relic" )
 LUNA_VAL( book_recipe, "BookRecipe" );
 LUNA_VAL( common_ranged_data, "RangedData" );
@@ -228,19 +255,26 @@ LUNA_VAL( explosion_data, "ExplosionData" );
 LUNA_VAL( requirement_data, "RequirementData" );
 LUNA_VAL( inventory, "Inventory" );
 LUNA_VAL( bionic, "Bionic" );
-
+LUNA_VAL( RGBColor, "RGBColor" )
 // Ids for in-game objects
 LUNA_ID( ammunition_type, "AmmunitionType" )
 LUNA_ID( ammo_effect, "AmmunitionEffect" )
 LUNA_ID( activity_type, "ActivityType" )
 LUNA_ID( bionic_data, "BionicData" )
 LUNA_ID( body_part_type, "BodyPartType" )
+LUNA_ID( construction, "Construction" )
+LUNA_ID( construction_category, "ConstructionCategory" )
+LUNA_ID( construction_group, "ConstructionGroup" )
 LUNA_ID( disease_type, "DiseaseType" )
+LUNA_VAL_WITH_ID( enchantment, "Enchantment" )
+LUNA_ID( enchantment_value, "EnchantmentValue" )
+LUNA_ID( enchantment_flag, "EnchantmentFlag" )
 LUNA_ID( effect_type, "EffectType" )
 LUNA_ID( faction, "Faction" )
 LUNA_ID( field_type, "FieldType" )
 LUNA_ID( furn_t, "Furn" )
 LUNA_ID( itype, "Itype" )
+LUNA_ID( Item_group, "ItemGroup" )
 LUNA_ID( MOD_INFORMATION, "ModInfo" )
 LUNA_ID( json_flag, "JsonFlag" )
 LUNA_ID( json_trait_flag, "JsonTraitFlag" )
@@ -256,12 +290,15 @@ LUNA_ID( mutation_branch, "MutationBranch" )
 LUNA_ID( mutation_category_trait, "MutationCategoryTrait" )
 LUNA_ID( oter_t, "Oter" )
 LUNA_ID( recipe, "Recipe" )
+LUNA_ID( scenario, "Scenario" )
 LUNA_ID( Skill, "Skill" )
 LUNA_ID( species_type, "SpeciesType" )
 LUNA_ID( spell_type, "SpellType" )
 LUNA_ID( ter_t, "Ter" )
 LUNA_ID( trap, "Trap" )
+LUNA_ID( weather_type, "Weather" )
 LUNA_ID( MonsterGroup, "MonsterGroup" )
+LUNA_ID( perk, "Perk" )
 LUNA_ID( weapon_category, "WeaponCategory" )
 LUNA_ID( emit, "FieldEmit" )
 LUNA_ID( fault, "Fault" )
@@ -269,6 +306,7 @@ LUNA_ID( quality, "Quality" )
 LUNA_ID( vitamin, "Vitamin" )
 
 // Enums
+LUNA_ENUM( action_id, "ActionId" )
 LUNA_ENUM( add_type, "AddictionType" )
 LUNA_ENUM( Attitude, "Attitude" )
 LUNA_ENUM( body_part, "BodyPart" )
@@ -293,6 +331,8 @@ LUNA_ENUM( art_effect_passive, "ArtifactEffectActive" )
 LUNA_ENUM( phase_id, "Phase" )
 LUNA_ENUM( vitamin_type, "VitaminType" )
 LUNA_ENUM( moon_phase, "MoonPhase" );
+LUNA_ENUM( precip_class, "PrecipClass" )
+LUNA_ENUM( sun_intensity_type, "SunIntensity" )
 
 // ISlot
 LUNA_VAL( islot_container, "IslotContainer" );

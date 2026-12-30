@@ -1,6 +1,9 @@
-#if defined(SDL_SOUND)
-
 #include "sdlsound.h"
+#include "sounds.h"
+
+bool sounds::sound_enabled = false;
+
+#if defined(SDL_SOUND)
 
 #include <algorithm>
 #include <array>
@@ -11,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include <SDL3/SDL.h>
 #include <SDL3_mixer/SDL_mixer.h>
 
 #include "cached_options.h"
@@ -19,10 +23,9 @@
 #include "json.h"
 #include "messages.h"
 #include "options.h"
-#include "path_info.h"
+#include "utils/path_info.h"
+#include "math/rng_scope.h"
 #include "rng.h"
-#include "sdl_wrappers.h"
-#include "sounds.h"
 #include "units_angle.h"
 
 #define dbg(x) DebugLogFL((x),DC::SDL)
@@ -103,6 +106,17 @@ static auto sfx_group_to_tag( const sfx::group group ) -> const char *
 
 // ── Global state ──────────────────────────────────────────────────────────────
 
+namespace
+{
+
+// SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK expands to a C-style cast.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+constexpr auto default_playback_device = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+#pragma GCC diagnostic pop
+
+} // namespace
+
 static MIX_Mixer *g_mixer = nullptr;
 
 // Dedicated persistent track for music playback
@@ -141,8 +155,8 @@ static ambient_parameters current_ambient;
 static std::unordered_map<std::string, int> unique_paths;
 static sfx_resources_t sfx_resources;
 static std::vector<id_and_variant> sfx_preload;
-
-bool sounds::sound_enabled = false;
+static std::map<std::string, std::chrono::steady_clock::time_point> played_sound_time_map;
+static std::map<int, double> sound_durations;
 
 // ── Internal helpers ───────────────────────────────────────────────────────────
 
@@ -183,7 +197,7 @@ auto init_sound() -> bool
     spec.channels = 2;
     spec.freq     = 44100;
 
-    g_mixer = MIX_CreateMixerDevice( SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec );
+    g_mixer = MIX_CreateMixerDevice( default_playback_device, &spec );
     if( !g_mixer ) {
         dbg( DL::Error ) << "MIX_CreateMixerDevice failed: " << SDL_GetError();
         MIX_Quit();
@@ -529,6 +543,8 @@ static auto find_random_effect( const id_and_variant &id_variants_pair ) -> cons
     if( iter == sfx_resources.sound_effects.end() ) {
         return nullptr;
     }
+    // Only clients with sound play effects.
+    const auto scope = rng_scope( rng_gfx_engine() );
     return &random_entry_ref( iter->second );
 }
 
@@ -547,6 +563,29 @@ auto sfx::has_variant_sound( const std::string &id, const std::string &variant )
     return find_random_effect( id, variant ) != nullptr;
 }
 
+bool valid_last_time_played( MIX_Audio *audio, const int res_id, const std::string &variant )
+{
+    double sound_duration;
+    if( !sound_durations.contains( res_id ) ) {
+        sound_duration = static_cast<double>( MIX_AudioFramesToMS( audio,
+                                              MIX_GetAudioDuration( audio ) ) ) / 1000; // Conversion from MS
+        sound_durations[res_id] = sound_duration;
+    } else {
+        sound_duration = sound_durations[res_id];
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+
+    if( const auto it = played_sound_time_map.find( variant ); it != played_sound_time_map.end() ) {
+        if( const auto delta = std::chrono::duration_cast<std::chrono::duration<double>>
+                               ( now - it->second ).count(); delta < sound_duration ) {
+            return false; // Dont overplay sounds
+        }
+    }
+    played_sound_time_map[variant] = now;
+    return true;
+}
+
 // ── Playback ──────────────────────────────────────────────────────────────────
 
 // NOTE: Pitch shift is not supported. MIX_Audio is opaque — raw PCM buffer access
@@ -554,7 +593,7 @@ auto sfx::has_variant_sound( const std::string &id, const std::string &variant )
 // SDL_AudioStream sample-rate conversion if pitch variation is required.
 
 auto sfx::play_variant_sound( const std::string &id, const std::string &variant,
-                              const int volume ) -> void
+                              const int volume, const bool stacks ) -> void
 {
     if( test_mode ) {
         return;
@@ -572,7 +611,12 @@ auto sfx::play_variant_sound( const std::string &id, const std::string &variant,
         }
     }
 
-    auto *audio = get_sfx_resource( eff->resource_id );
+    const auto res_id = eff->resource_id;
+    auto *audio = get_sfx_resource( res_id );
+    if( !stacks && !valid_last_time_played( audio, res_id, id + "_" + variant ) ) {
+        return;
+    }
+
     if( !audio ) {
         return;
     }
@@ -594,7 +638,7 @@ auto sfx::play_variant_sound( const std::string &id, const std::string &variant,
 
 auto sfx::play_variant_sound( const std::string &id, const std::string &variant, const int volume,
                               const units::angle angle,
-                              double /*pitch_min*/, double /*pitch_max*/ ) -> void
+                              double /*pitch_min*/, double /*pitch_max*/, const bool stacks ) -> void
 {
     if( test_mode ) {
         return;
@@ -609,8 +653,9 @@ auto sfx::play_variant_sound( const std::string &id, const std::string &variant,
         return;
     }
 
-    auto *audio = get_sfx_resource( eff->resource_id );
-    if( !audio ) {
+    const auto res_id = eff->resource_id;
+    auto *audio = get_sfx_resource( res_id );
+    if( !stacks && !valid_last_time_played( audio, res_id, id + "_" + variant ) ) {
         return;
     }
 
@@ -660,8 +705,9 @@ auto sfx::play_ambient_variant_sound( const std::string &id, const std::string &
         return;
     }
 
-    auto *audio = get_sfx_resource( eff->resource_id );
-    if( !audio ) {
+    const auto res_id = eff->resource_id;
+    auto *audio = get_sfx_resource( res_id );
+    if( !valid_last_time_played( audio, res_id, id + "_" + variant ) ) {
         return;
     }
 
@@ -669,12 +715,15 @@ auto sfx::play_ambient_variant_sound( const std::string &id, const std::string &
     const int vol = eff->volume * get_option<int>( "AMBIENT_SOUND_VOLUME" ) * volume / ( 100 * 100 );
     MIX_SetTrackGain( track, volume_to_gain( vol ) );
     MIX_SetTrackAudio( track, audio );
-    MIX_SetTrackLoops( track, loops );
 
-    // Apply fade-in via play properties if requested
-    SDL_PropertiesID props = 0;
+    const auto props = SDL_CreateProperties();
+    if( !props ) {
+        dbg( DL::Debug ) << "Failed to create ambient play properties { id: " << id
+                         << ", variant: " << variant << " }: " << SDL_GetError();
+        return;
+    }
+    SDL_SetNumberProperty( props, MIX_PROP_PLAY_LOOPS_NUMBER, loops );
     if( fade_in_duration > 0 ) {
-        props = SDL_CreateProperties();
         SDL_SetNumberProperty( props, MIX_PROP_PLAY_FADE_IN_FRAMES_NUMBER,
                                ms_to_frames( fade_in_duration ) );
     }
@@ -682,15 +731,11 @@ auto sfx::play_ambient_variant_sound( const std::string &id, const std::string &
     if( !MIX_PlayTrack( track, props ) ) {
         dbg( DL::Debug ) << "Failed to play ambient sound { id: " << id
                          << ", variant: " << variant << " }: " << SDL_GetError();
-        if( props ) {
-            SDL_DestroyProperties( props );
-        }
+        SDL_DestroyProperties( props );
         return;
     }
 
-    if( props ) {
-        SDL_DestroyProperties( props );
-    }
+    SDL_DestroyProperties( props );
 
     current_ambient.id               = id;
     current_ambient.variant          = variant;
@@ -888,5 +933,17 @@ auto load_soundset() -> void
         sfx_preload.swap( t_swap );
     }
 }
+
+auto sound_supported() -> bool { return true; }
+
+#else
+
+auto sound_supported() -> bool { return false; }
+auto init_sound() -> bool { return false; }
+auto shutdown_sound() -> void {}
+auto play_music( const std::string &/*playlist*/ ) -> void {}
+auto stop_music() -> void {}
+auto update_volumes() -> void {}
+auto load_soundset() -> void {}
 
 #endif

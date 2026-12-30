@@ -750,7 +750,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -761,7 +761,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -861,7 +861,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -977,7 +977,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -995,7 +995,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -1088,7 +1088,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -1098,7 +1098,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -1167,11 +1167,11 @@
       { "x": -4, "y": 1, "chance": 75, "items": [ "plut_cell" ] },
       { "x": -4, "y": 1, "chance": 50, "items": [ "plut_cell" ] },
       { "x": -4, "y": 1, "chance": 25, "items": [ "plut_cell" ] },
-      { "x": -4, "y": 1, "chance": 50, "items": [ "atgm_heat" ] },
+      { "x": -4, "y": 1, "chance": 50, "items": [ "hellfire_heat" ] },
       { "x": -4, "y": -1, "chance": 75, "items": [ "plut_cell" ] },
       { "x": -4, "y": -1, "chance": 50, "items": [ "plut_cell" ] },
       { "x": -4, "y": -1, "chance": 25, "items": [ "plut_cell" ] },
-      { "x": -4, "y": -1, "chance": 50, "items": [ "atgm_heat" ] }
+      { "x": -4, "y": -1, "chance": 50, "items": [ "hellfire_heat" ] }
     ]
   },
   {
@@ -1201,7 +1201,7 @@
         "parts": [
           "frame_horizontal_2",
           "turret_mount",
-          { "part": "tow_launcher", "ammo": 80, "ammo_types": [ "atgm_heat" ], "ammo_qty": [ 1, 1 ] },
+          { "part": "hellfire_turret", "ammo": 80, "ammo_types": [ "hellfire_heat" ], "ammo_qty": [ 1, 4 ] },
           "laser_designator_part"
         ]
       },
@@ -1260,7 +1260,7 @@
       { "x": -4, "y": 1, "chance": 75, "items": [ "plut_cell" ] },
       { "x": -4, "y": 1, "chance": 50, "items": [ "plut_cell" ] },
       { "x": -4, "y": 1, "chance": 25, "items": [ "plut_cell" ] },
-      { "x": -4, "y": 1, "chance": 50, "items": [ "atgm_heat" ] }
+      { "x": -4, "y": 1, "chance": 50, "items": [ "hellfire_heat" ] }
     ]
   },
   {
@@ -1592,7 +1592,7 @@
       { "x": -7, "y": 2, "chance": 10, "items": [ "9mmfmj" ] },
       { "x": -7, "y": 2, "chance": 20, "ammo": 80, "items": [ "mask_gas" ] },
       { "x": -7, "y": 2, "chance": 10, "items": [ "flashlight" ] },
-      { "x": -7, "y": 2, "chance": 7, "items": [ "modularvest" ] },
+      { "x": -7, "y": 2, "chance": 7, "items": [ "ballistic_vest_esapi" ] },
       { "x": -4, "y": -1, "chance": 7, "ammo": 80, "items": [ "mp3" ] },
       { "x": -2, "y": 1, "chance": 7, "items": [ "screwdriver" ] },
       { "x": -2, "y": 1, "chance": 10, "items": [ "mag_fieldrepair" ] },
@@ -1839,9 +1839,9 @@
       { "x": -7, "y": 2, "chance": 10, "items": [ "9mmfmj" ] },
       { "x": -7, "y": 2, "chance": 20, "ammo": 80, "items": [ "mask_gas" ] },
       { "x": -7, "y": 2, "chance": 10, "items": [ "flashlight" ] },
-      { "x": -7, "y": 2, "chance": 7, "items": [ "modularvest" ] },
+      { "x": -7, "y": 2, "chance": 7, "items": [ "ballistic_vest_esapi" ] },
       { "x": -6, "y": -1, "chance": 20, "item_groups": [ "remains_soldier" ] },
-      { "x": -6, "y": 1, "chance": 7, "items": [ "modularvestceramic" ] },
+      { "x": -6, "y": 1, "chance": 7, "items": [ "ballistic_vest_esapi" ] },
       { "x": -5, "y": 1, "chance": 20, "item_groups": [ "remains_soldier" ] },
       { "x": -4, "y": -1, "chance": 7, "ammo": 80, "items": [ "mp3" ] },
       { "x": -2, "y": -1, "chance": 7, "items": [ "aspirin" ] },
@@ -2012,9 +2012,9 @@
       { "x": -7, "y": 2, "chance": 10, "items": [ "9mmfmj" ] },
       { "x": -7, "y": 2, "chance": 20, "ammo": 80, "items": [ "mask_gas" ] },
       { "x": -7, "y": 2, "chance": 10, "items": [ "flashlight" ] },
-      { "x": -7, "y": 2, "chance": 7, "items": [ "modularvest" ] },
+      { "x": -7, "y": 2, "chance": 7, "items": [ "ballistic_vest_esapi" ] },
       { "x": -6, "y": -1, "chance": 20, "item_groups": [ "remains_soldier" ] },
-      { "x": -6, "y": 1, "chance": 7, "items": [ "modularvestceramic" ] },
+      { "x": -6, "y": 1, "chance": 7, "items": [ "ballistic_vest_esapi" ] },
       { "x": -5, "y": 1, "chance": 20, "item_groups": [ "remains_soldier" ] },
       { "x": -4, "y": -1, "chance": 7, "ammo": 80, "items": [ "mp3" ] },
       { "x": -2, "y": 1, "chance": 7, "items": [ "screwdriver" ] },

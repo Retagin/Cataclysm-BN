@@ -1,15 +1,9 @@
 #include "creature.h"
 
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdlib>
-#include <map>
-#include <memory>
-#include <optional>
-
+#include "action_time_scale.h"
 #include "anatomy.h"
 #include "avatar.h"
+#include "cached_options.h"
 #include "calendar.h"
 #include "catalua_hooks.h"
 #include "catalua_sol.h"
@@ -17,48 +11,115 @@
 #include "color.h"
 #include "coordinates.h"
 #include "cursesdef.h"
-#include "damage.h"
+#include "game/damage.h"
+#include "data_vars.h"
 #include "debug.h"
 #include "effect.h"
 #include "enums.h"
-#include "event.h"
-#include "event_bus.h"
-#include "field.h"
+#include "event/event.h"
+#include "event/event_bus.h"
 #include "flag.h"
 #include "game.h"
 #include "game_constants.h"
 #include "int_id.h"
 #include "item.h"
 #include "json.h"
-#include "lightmap.h"
-#include "line.h"
+#include "math/line.h"
 #include "locations.h"
-#include "map.h"
+#include "map/field.h"
+#include "map/lightmap.h"
+#include "map/map.h"
+#include "map/mapbuffer.h"
+#include "map/mapbuffer_registry.h"
+#include "map/mapdata.h"
+#include "map/submap_load_manager.h"
 #include "map_iterator.h"
-#include "mapdata.h"
 #include "messages.h"
 #include "monster.h"
 #include "mtype.h"
 #include "npc.h"
 #include "output.h"
+#include "overmap/overmapbuffer_registry.h"
 #include "player.h"
-#include "point.h"
+#include "math/point.h"
+#include "profile.h"
 #include "projectile.h"
 #include "ranged.h"
 #include "rng.h"
-#include "string_id.h"
-#include "string_utils.h"
+#include "utils/string_id.h"
+#include "utils/string_utils.h"
 #include "translations.h"
+#include "utils/string_to_int.h"
 #include "value_ptr.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vpart_position.h"
-#include "overmapbuffer_registry.h"
-#include "profile.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vpart_position.h"
 
-const std::string &Creature::get_dimension() const
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <optional>
+
+auto Creature::get_dimension() const -> const dimension_id &
 {
     return g_active_dimension_id;
+}
+
+auto Creature::set_dimension( const dimension_id &dim_id ) -> void
+{
+    if( dim_id != get_dimension() ) {
+        debugmsg( "This creature type does not own dimension state" );
+    }
+    invalidate_mapbuffer_cache();
+}
+
+auto Creature::get_mapbuffer() const -> mapbuffer &
+{
+    const auto &dim_id = get_dimension();
+    if( cached_mapbuffer_ != nullptr ) {
+        const auto registry_generation = MAPBUFFER_REGISTRY.generation();
+        if( cached_mapbuffer_dim_ == dim_id &&
+            cached_mapbuffer_generation_ == registry_generation ) {
+            return *cached_mapbuffer_;
+        }
+    }
+
+    mapbuffer &buffer = MAPBUFFER_REGISTRY.get( dim_id );
+    cached_mapbuffer_ = &buffer;
+    cached_mapbuffer_dim_ = dim_id;
+    cached_mapbuffer_generation_ = MAPBUFFER_REGISTRY.generation();
+    return buffer;
+}
+
+auto Creature::find_mapbuffer() const -> mapbuffer *
+{
+    const auto &dim_id = get_dimension();
+    auto registry_generation = std::size_t{};
+    if( cached_mapbuffer_ != nullptr ) {
+        registry_generation = MAPBUFFER_REGISTRY.generation();
+        if( cached_mapbuffer_dim_ == dim_id &&
+            cached_mapbuffer_generation_ == registry_generation ) {
+            return cached_mapbuffer_;
+        }
+    } else {
+        registry_generation = MAPBUFFER_REGISTRY.generation();
+    }
+
+    cached_mapbuffer_ = MAPBUFFER_REGISTRY.find( dim_id );
+    cached_mapbuffer_dim_ = dim_id;
+    cached_mapbuffer_generation_ = registry_generation;
+    return cached_mapbuffer_;
+}
+
+auto Creature::invalidate_mapbuffer_cache() const -> void
+{
+    cached_mapbuffer_ = nullptr;
+    cached_mapbuffer_dim_ = dimension_id();
+    cached_mapbuffer_generation_ = 0;
 }
 
 static const ammo_effect_str_id ammo_effect_APPLY_SAP( "APPLY_SAP" );
@@ -79,6 +140,7 @@ static const ammo_effect_str_id ammo_effect_TANGLE( "TANGLE" );
 static const ammo_effect_str_id ammo_effect_THROWN( "THROWN" );
 
 static const efftype_id effect_badpoison( "badpoison" );
+static const efftype_id effect_bleed( "bleed" );
 static const efftype_id effect_blind( "blind" );
 static const efftype_id effect_bounced( "bounced" );
 static const efftype_id effect_downed( "downed" );
@@ -156,10 +218,14 @@ Creature::Creature( const Creature &source )
     speed_base = source.speed_base;
 
     speed_bonus = source.speed_bonus;
+    move_credit_remainder = source.move_credit_remainder;
     speed_mult = source.speed_mult;
     dodge_bonus = source.dodge_bonus;
     block_bonus = source.block_bonus;
     hit_bonus = source.hit_bonus;
+    bash_bonus = source.bash_bonus;
+    cut_bonus = source.cut_bonus;
+    size_bonus = source.size_bonus;
 
     fake = source.fake;
     pain = source.pain;
@@ -211,6 +277,7 @@ void Creature::bleed() const
 
 void Creature::reset_bonuses()
 {
+    ZoneScopedN( "creature_reset_bonuses" );
     num_blocks = 1;
     num_dodges = 1;
     num_blocks_bonus = 0;
@@ -232,20 +299,40 @@ void Creature::reset_bonuses()
 
 void Creature::process_turn()
 {
+    ZoneScopedN( "creature_process_turn" );
     if( is_dead_state() ) {
         return;
     }
-    reset_bonuses();
-
-    process_effects();
 
     // Call this in case any effects have changed our stats
-    reset_stats();
+    if( !g->u.in_skip_state ||
+        action_time_scale::once_every_this_tick( activity_skip_stat_update_ticks ) ) {
+        reset_bonuses();
+        reset_stats();
+    }
+    // Roll effects once per calendar turn, so their chances do not depend on the tick length
+    action_time_scale::for_each_calendar_turn_this_tick( [this] {
+        process_effects();
+        return !is_dead_state();
+    } );
 
     // add an appropriate number of moves
     if( !has_effect( effect_ridden ) ) {
-        moves += get_speed();
+        add_action_move_credit( get_speed(), action_move_factor() );
     }
+}
+
+auto Creature::add_action_move_credit( const int base_moves, const int action_factor ) -> void
+{
+    const auto move_credit = static_cast<int64_t>( base_moves ) * action_factor +
+                             move_credit_remainder;
+    moves += move_credit / action_time_scale::factor_denominator;
+    move_credit_remainder = move_credit % action_time_scale::factor_denominator;
+}
+
+auto Creature::action_move_factor() const -> int
+{
+    return action_time_scale::factor_denominator;
 }
 
 void Creature::batch_turns( int n )
@@ -295,8 +382,6 @@ bool Creature::is_dangerous_field( const field_entry &entry ) const
 
 bool Creature::sees( const Creature &critter ) const
 {
-    ZoneScoped;
-
     // Creatures always see themselves (simplifies drawing).
     if( &critter == this ) {
         return true;
@@ -311,10 +396,6 @@ bool Creature::sees( const Creature &critter ) const
 
     // Creatures in different dimensions cannot see each other.
     if( get_dimension() != critter.get_dimension() ) {
-        return false;
-    }
-
-    if( !fov_3d && !debug_mode && bub_pos().z() != critter.bub_pos().z() ) {
         return false;
     }
 
@@ -337,6 +418,7 @@ bool Creature::sees( const Creature &critter ) const
     } else if( ( wanted_range > 1 && critter.digging() ) ||
                ( critter.has_flag( MF_NIGHT_INVISIBILITY ) &&
                  here.light_at( critter.bub_pos() ) <= lit_level::LOW ) ||
+               ( critter.has_flag( MF_CAMOUFLAGE ) && wanted_range > spotting_range() ) ||
                ( critter.is_underwater() && !is_underwater() && here.is_divable( critter.bub_pos() ) ) ||
                ( here.has_flag_ter_or_furn( TFLAG_HIDE_PLACE, critter.bub_pos() ) &&
                  !( std::abs( bub_pos().x() - critter.bub_pos().x() ) <= 1 &&
@@ -345,45 +427,43 @@ bool Creature::sees( const Creature &critter ) const
                  critter.get_size() <= creature_size::medium ) ) {
         return false;
     }
+    double range_mod = 1;
     if( ch != nullptr ) {
-        if( ch->movement_mode_is( CMM_CROUCH ) ) {
+        if( ch->movement_mode_is( CMM_CROUCH ) || ch->movement_mode_is( CMM_PRONE ) ) {
             const int coverage = here.obstacle_coverage( bub_pos(), critter.bub_pos() );
-            if( coverage < 30 ) {
-                return sees( critter.bub_pos(), critter.is_avatar() ) && visible( ch );
+            const int threshold = ch->movement_mode_is( CMM_PRONE ) ? 15 : 30;
+            if( coverage > threshold ) {
+                float size_modifier = 1.0;
+                switch( ch->get_size() ) {
+                    case creature_size::tiny:
+                        size_modifier = 2.0;
+                        break;
+                    case creature_size::small:
+                        size_modifier = 1.4;
+                        break;
+                    case creature_size::medium:
+                        break;
+                    case creature_size::large:
+                        size_modifier = 0.6;
+                        break;
+                    case creature_size::huge:
+                        size_modifier = 0.15;
+                        break;
+                    default:
+                        break;
+                }
+                range_mod = ( 0.5 * coverage * size_modifier ) / 30.0;
             }
-            float size_modifier = 1.0;
-            switch( ch->get_size() ) {
-                case creature_size::tiny:
-                    size_modifier = 2.0;
-                    break;
-                case creature_size::small:
-                    size_modifier = 1.4;
-                    break;
-                case creature_size::medium:
-                    break;
-                case creature_size::large:
-                    size_modifier = 0.6;
-                    break;
-                case creature_size::huge:
-                    size_modifier = 0.15;
-                    break;
-                default:
-                    break;
-            }
-            const int vision_modifier = 30 - 0.5 * coverage * size_modifier;
-            if( vision_modifier > 1 ) {
-                return sees( critter.bub_pos(), critter.is_avatar(), vision_modifier ) && visible( ch );
-            }
-            return false;
         }
+        range_mod *= ( double( ch->visibility() ) / 100.0 );
     }
-    return sees( critter.bub_pos(), critter.is_avatar() ) && visible( ch );
+    return sees( critter.bub_pos(), critter.is_avatar(), 0, range_mod ) && visible( ch );
 }
 
-bool Creature::sees( const tripoint_bub_ms &t, bool is_avatar, int range_mod ) const
+bool Creature::sees( const tripoint_bub_ms &t, bool /*is_avatar*/, int range_limit,
+                     double range_mod ) const
 {
-    ZoneScoped;
-    if( !fov_3d && bub_pos().z() != t.z() ) {
+    if( range_mod <= 0 ) {
         return false;
     }
 
@@ -411,38 +491,26 @@ bool Creature::sees( const tripoint_bub_ms &t, bool is_avatar, int range_mod ) c
         tl_range.range_night = sight_range( 0 );
         tl_range.range_max  = std::max( tl_range.range_day, tl_range.range_night );
     }
-    const auto range_max = tl_range.range_max;
-    const auto ambient = here.ambient_light_at( t );
-    const auto range_cur = sight_range( ambient );
-    const auto range_min = std::min( range_cur, range_max );
+    const int range_max = tl_range.range_max * range_mod;
     const auto wanted_range = rl_dist( bub_pos(), t );
+    if( wanted_range > range_max ) {
+        return false;
+    }
+    const auto ambient = here.ambient_light_at( t );
+    const int range_cur = sight_range( ambient ) * range_mod;
+    const int range_min = std::min( range_cur, range_max );
     const auto natural_light = g->natural_light_level( t.z() );
     const auto is_lit = ambient > natural_light;
     if( wanted_range <= range_min ||
         ( wanted_range <= range_max && is_lit ) ) {
-        auto range = is_lit ? g_max_view_distance : range_min;
+        int range = is_lit ? g_max_view_distance * range_mod : range_min;
         if( has_effect( effect_no_sight ) ) {
             range = 1;
         }
-        if( range_mod > 0 ) {
-            range = std::min( range, range_mod );
+        if( range_limit > 0 ) {
+            range = std::min( range, range_limit );
         }
-        if( is_avatar && bub_pos().z() == t.z() ) {
-            // Only use seen_cache when on the same z-level
-            // Special case monster -> player visibility, forcing it to be symmetric with player vision.
-            const auto player_visibility_factor = g->u.visibility() / 100.0f;
-            const auto adj_range = static_cast<int>( std::floor( range * player_visibility_factor ) );
-            const auto &_mc = here.get_cache_ref( bub_pos().z() );
-            // seen_cache is only valid within the render area; out-of-render entities
-            // are not visible to the player by definition.
-            if( !_mc.inbounds( bub_pos().xy() ) ) {
-                return false;
-            }
-            return adj_range >= wanted_range &&
-                   _mc.seen_cache[_mc.idx( bub_pos().x(), bub_pos().y() )] > LIGHT_TRANSPARENCY_SOLID;
-        } else {
-            return here.sees( bub_pos(), t, range );
-        }
+        return here.sees( bub_pos(), t, range );
     } else {
         return false;
     }
@@ -789,6 +857,10 @@ auto get_stun_srength( const projectile &proj, creature_size size ) -> int
 void Creature::deal_projectile_attack( Creature *source, item *source_weapon,
                                        dealt_projectile_attack &attack )
 {
+    if( uncanny_dodge() ) {
+        // Messages are handled by uncanny_dodge itself
+        return;
+    }
 
     const double missed_by = attack.missed_by;
     if( missed_by >= 1.0 ) {
@@ -828,12 +900,15 @@ void Creature::deal_projectile_attack( Creature *source, item *source_weapon,
     const double ammo_severity_bonus = proj.aimedcritbonus;
     const double ammo_severity_max_bonus = proj.aimedcritmaxbonus;
 
+    // Targeting UI teardown can dirty the SDL visibility cache just before a shot resolves.
+    // Ranged damage messages depend on the same visibility query, so refresh it here first.
+    g->refresh_player_visibility_cache_if_needed();
     const bool u_see_this = g->u.sees( *this );
 
     const int avoid_roll = dodge_roll();
     // Do dice(10, speed) instead of dice(speed, 10) because speed could potentially be > 10000
-    // Most monster projectiles have a speed of 10, thrown objects cap out around 8? Any projectile from a "gun" has 1000.
-    // Todo? Make doding at point blank range possible though difficult. Not dodging the bullet, dodging the barrel etc.
+    // Most monster projectiles have a speed of 10m/s, thrown objects cap out around 20. Arrows are generally 100m/s. Any projectile from a "gun" has 1000.
+    // TODO: Overhaul this because the chances of dodging even the slowest projectiles is almost nil unless you have extremely high dex + dodge skill.
     const int diff_roll = dice( 10, proj.speed );
     const double dodge_acc_adjustment = avoid_roll / static_cast<double>( diff_roll );
     // Partial dodge, capped at [0.0, 1.0], added to missed_by
@@ -1071,6 +1146,10 @@ void Creature::deal_projectile_attack( Creature *source, item *source_weapon,
 
     // If we have a shield, it might passively block ranged impacts
     block_ranged_hit( source, bp_hit, impact );
+    // If the shield negated something like an acid splash, remove that here.
+    if( proj.has_effect( ammo_effect_BLINDS_EYES ) && impact.total_damage() <= 0 ) {
+        proj.remove_effect( ammo_effect_BLINDS_EYES );
+    }
     // If the projectile survives, both it and the launcher get credit for the kill.
     dealt_dam = deal_damage( source, bp_hit, impact, source_weapon, attack.proj.get_drop() );
     dealt_dam.bp_hit = bp_hit.id();
@@ -1129,15 +1208,16 @@ void Creature::deal_projectile_attack( Creature *source, item *source_weapon,
 
     // at least `dealt_dam` doesn't get mutated after this point
     const int total_damage = dealt_dam.total_damage();
-    const int env_resist = get_env_resist( bp_hit );
 
-    const bool should_blind = proj.has_effect( ammo_effect_BLINDS_EYES );
-    const int blind_strength = should_blind ? total_damage - env_resist : 0;
+    const bool should_blind = proj.has_effect( ammo_effect_BLINDS_EYES ) &&
+                              ( bp_hit == bodypart_str_id( "head" ) || bp_hit == bodypart_str_id( "eyes" ) );
+    const int blind_strength = should_blind ? total_damage - get_env_resist( body_part_eyes ) : 0;
     if( should_blind ) {
         const auto blind_duration = blind_strength > 0 ? rng( 3_turns, 10_turns ) : rng( 1_turns, 3_turns );
         // TODO: Change this to require bp_eyes
         add_env_effect( effect_blind, body_part_eyes, 5, blind_duration );
     }
+    const int env_resist = get_env_resist( bp_hit );
 
     const int sap_strength = proj.has_effect( ammo_effect_APPLY_SAP ) ? total_damage - env_resist : 0;
     if( sap_strength > 0 ) {
@@ -1183,6 +1263,13 @@ void Creature::deal_projectile_attack( Creature *source, item *source_weapon,
     check_dead_state();
     attack.hit_critter = this;
     attack.missed_by = goodhit;
+    if( sourceplayer || sourcenpc ) {
+        cata::run_hooks( "on_creature_attacked_by_character", [ &, this]( auto & params ) {
+            params["char"] = source;
+            params["target"] = this;
+            params["success"] = true;
+        } );
+    }
 }
 
 void Creature::deal_projectile_attack( Creature *source, dealt_projectile_attack &attack )
@@ -1283,6 +1370,36 @@ void Creature::deal_damage_handle_type( const damage_unit &du, bodypart_id bp, i
         case DT_BULLET:
             // Volatile enemies sometimes go up
             set_volatiles_on_fire( 16 );
+            // Cause bleed if high damage goes through armor and enemy is made of flesh
+            if( adjusted_damage > 15 ) {
+                if( !is_immune_effect( effect_bleed ) ) {
+                    int bleed_intensity = std::min( 3, std::max( 1, adjusted_damage / 25 ) );
+                    for( int i = 0; i < bleed_intensity; i++ ) {
+                        if( is_monster() ) {
+                            add_effect( effect_bleed, 4_seconds * rng( 1, adjusted_damage ), bp.id() );
+                        } else {
+                            add_effect( effect_bleed, 1_minutes * rng( 1, adjusted_damage ), bp.id() );
+                        }
+                    }
+                }
+            }
+            break;
+
+        case DT_CUT:
+        case DT_STAB:
+            // Cause bleed if high damage goes through armor and enemy is made of flesh
+            if( adjusted_damage > 15 ) {
+                if( !is_immune_effect( effect_bleed ) ) {
+                    int bleed_intensity = std::min( 3, std::max( 1, adjusted_damage / 25 ) );
+                    for( int i = 0; i < bleed_intensity; i++ ) {
+                        if( is_monster() ) {
+                            add_effect( effect_bleed, 4_seconds * rng( 1, adjusted_damage ), bp.id() );
+                        } else {
+                            add_effect( effect_bleed, 1_minutes * rng( 1, adjusted_damage ), bp.id() );
+                        }
+                    }
+                }
+            }
             break;
 
         case DT_ACID:
@@ -1454,6 +1571,10 @@ void Creature::add_effect( const efftype_id &eff_id, const time_duration &dur,
             if( is_player() && !type.get_apply_message().empty() ) {
                 add_msg( type.gain_game_message_type(), _( type.get_apply_message() ) );
             }
+            // Knockdown changes your stance.
+            if( eff_id == effect_downed ) {
+                ch->force_movement_mode( CMM_PRONE );
+            }
         }
         on_effect_int_change( e.get_id(), e.get_intensity(), e.get_bp() );
         // Perform any effect addition effects.
@@ -1494,10 +1615,6 @@ void Creature::clear_effects()
         }
     }
 }
-bool Creature::remove_effect( const efftype_id &eff_id )
-{
-    return remove_effect( eff_id, bodypart_str_id::NULL_ID() );
-}
 bool Creature::remove_effect( const efftype_id &eff_id, const bodypart_str_id &bp )
 {
     if( !has_effect( eff_id, bp ) ) {
@@ -1514,6 +1631,10 @@ bool Creature::remove_effect( const efftype_id &eff_id, const bodypart_str_id &b
             }
         }
         g->events().send<event_type::character_loses_effect>( ch->getID(), eff_id );
+        // Stand back up after knockdown, unless we're aiming since we're busy retaliating against what knocked us over
+        if( eff_id == effect_downed && !ch->has_activity( activity_id( "ACT_AIM" ) ) ) {
+            ch->force_movement_mode( CMM_WALK );
+        }
     }
 
     if( type.has_flag( flag_EFFECT_LUA_ON_REMOVED ) ) {
@@ -1535,14 +1656,14 @@ bool Creature::remove_effect( const efftype_id &eff_id, const bodypart_str_id &b
         for( auto &it : ( *effects )[eff_id] ) {
             auto &e = it.second;
             if( !e.is_removed() ) {
-                on_effect_int_change( e.get_id(), 0, e.get_bp() );
                 e.set_removed();
+                on_effect_int_change( e.get_id(), 0, e.get_bp() );
             }
         }
     } else {
         effect &e = get_effect( eff_id, bp );
-        on_effect_int_change( e.get_id(), 0, e.get_bp() );
         e.set_removed();
+        on_effect_int_change( e.get_id(), 0, e.get_bp() );
     }
     // Sleep is a special case, since it affects max sight range and other effects
     // Must be below the set_removed above or we'll get an infinite loop
@@ -1684,6 +1805,7 @@ struct removed_effect {
 
 void Creature::process_effects()
 {
+    ZoneScopedN( "creature_process_effects" );
     process_effects_internal();
 
     // id's and body_part's of all effects to be removed. If we ever get player or
@@ -1695,6 +1817,7 @@ void Creature::process_effects()
 
     // Decay/removal of effects
     for( auto &elem : *effects ) {
+        ZoneScopedN( "creature_decay_effects" );
         for( auto &_it : elem.second ) {
             if( _it.second.is_removed() ) {
                 to_remove.emplace_back( elem.first, _it.first, false );
@@ -1722,6 +1845,7 @@ void Creature::process_effects()
 
     // Run the on-remove effects
     for( const removed_effect &r : to_remove ) {
+        ZoneScopedN( "creature_remove_effects" );
         const auto &add_after = r.type->get_effects_on_remove();
         if( !add_after.empty() ) {
             bool found = false;
@@ -1749,6 +1873,7 @@ void Creature::process_effects()
     }
     // Actually remove effects. This should be the last thing done in process_effects().
     for( const removed_effect &r : to_remove ) {
+        ZoneScopedN( "creature_remove_effects_pt2" );
         if( !r.bp ) {
             effects->erase( r.type );
         } else {
@@ -1761,6 +1886,7 @@ void Creature::process_effects()
     }
 
     for( const effect &eff : to_add ) {
+        ZoneScopedN( "creature_add_effects" );
         add_effect( eff );
     }
 }
@@ -1801,7 +1927,13 @@ std::string Creature::get_value( const std::string &key ) const
     auto it = values.find( key );
     return ( it == values.end() ) ? "" : it->second;
 }
-auto Creature::get_values_map() const -> const std::unordered_map<std::string, std::string> &
+
+auto Creature::get_value_as_int( const std::string &key ) const -> std::optional<int>
+{
+    return string_utils::string_to_int( get_value( key ) );
+}
+
+auto Creature::get_values_map() const -> const data_vars::data_set &
 {
     return values;
 }
@@ -1874,6 +2006,7 @@ void Creature::mod_moves( int nmoves )
 void Creature::set_moves( int nmoves )
 {
     moves = nmoves;
+    move_credit_remainder = 0;
 }
 
 bool Creature::in_sleep_state() const
@@ -1975,6 +2108,10 @@ float Creature::get_dodge() const
 float Creature::get_hit() const
 {
     return get_hit_base() + get_hit_bonus();
+}
+int Creature::spotting_range() const
+{
+    return 0;
 }
 
 anatomy_id Creature::get_anatomy() const
@@ -2553,20 +2690,24 @@ effects_map Creature::get_all_effects() const
 
 tripoint_abs_ms Creature::abs_pos() const
 {
-    return get_map().bub_to_abs( bub_pos() );
+    return bub_to_abs( bub_pos() );
 }
 
 void Creature::setpos( const tripoint_abs_ms &pos )
 {
-    setpos( get_map().abs_to_bub( pos ) );
+    setpos( abs_to_bub( pos ) );
 }
 
 bool Creature::is_loaded() const
 {
-    return get_map().get_submap_at( bub_pos() ) != nullptr;
+    auto *const buffer = find_mapbuffer();
+    if( buffer == nullptr ) {
+        return false;
+    }
+    return buffer->lookup_submap_in_memory( project_to<coords::sm>( abs_pos() ) ) != nullptr;
 }
 
 bool Creature::is_simulated() const
 {
-    return get_map().is_position_simulated( bub_pos() );
+    return submap_loader.is_simulated( get_dimension(), project_to<coords::sm>( abs_pos() ) );
 }

@@ -15,9 +15,12 @@
     "//": "Dedicated anti-tank rockets tend to be assigned armor_multiplier instead of armor_penetration",
     "damage": { "damage_type": "bullet", "amount": 160, "armor_multiplier": 0.1 },
     "range": 60,
+    "//2": "Modern ammo seems to have some degree of arming distance built in compared to older stuff, but hard to find reliable info on which varieties have it.",
+    "arming_distance": 5,
     "dispersion": 75,
     "recoil": 450,
     "loudness": 90,
+    "speed": 300,
     "effects": [ "COOKOFF", "EXPLOSIVE_BIG", "TRAIL", "NEVER_MISFIRES", "NO_PENETRATE_OBSTACLES" ]
   },
   {
@@ -35,9 +38,11 @@
     "ammo_type": "RPG-7",
     "damage": { "damage_type": "bullet", "amount": 200, "armor_multiplier": 0.1 },
     "range": 60,
+    "arming_distance": 5,
     "dispersion": 75,
     "recoil": 450,
     "loudness": 90,
+    "speed": 300,
     "effects": [ "COOKOFF", "EXPLOSIVE_PLUS_FRAG", "TRAIL", "NEVER_MISFIRES", "NO_PENETRATE_OBSTACLES" ]
   },
   {
@@ -56,9 +61,11 @@
     "//": "Antipersonnel rockets and incendiaries meanwhile tend to stick to standard arpen like normal ammo",
     "damage": { "damage_type": "bullet", "amount": 60, "armor_penetration": 10 },
     "range": 60,
+    "arming_distance": 7,
     "dispersion": 50,
     "recoil": 450,
     "loudness": 90,
+    "speed": 300,
     "effects": [ "COOKOFF", "EXPLOSIVE", "TRAIL", "NEVER_MISFIRES", "PYROPHORIC", "NO_PENETRATE_OBSTACLES" ]
   },
   {
@@ -76,9 +83,11 @@
     "ammo_type": "RPG-7",
     "damage": { "damage_type": "bullet", "amount": 200, "armor_penetration": 10 },
     "range": 60,
+    "arming_distance": 7,
     "dispersion": 50,
     "recoil": 350,
     "loudness": 90,
+    "speed": 300,
     "effects": [ "COOKOFF", "NEVER_MISFIRES", "FRAG_BIG", "NO_PENETRATE_OBSTACLES" ]
   }
 ]

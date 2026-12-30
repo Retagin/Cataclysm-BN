@@ -9,7 +9,7 @@
 #include "calendar.h"
 #include "coordinates.h"
 #include "enums.h" // IWYU pragma: keep
-#include "point.h"
+#include "math/point.h"
 #include "type_id.h"
 
 static constexpr int SCENT_MAP_Z_REACH = 1;
@@ -26,15 +26,13 @@ class window;
 class scent_type
 {
     public:
-        static void load_scent_type( const JsonObject &jo, const std::string &src );
         void load( const JsonObject &jo, const std::string & );
         static const std::vector<scent_type> &get_all();
-        static void check_scent_consistency();
+        void check() const;
         bool was_loaded = false;
 
         scenttype_id id;
         std::set<species_id> receptive_species;
-        static void reset();
 };
 
 class scent_map
@@ -51,7 +49,7 @@ class scent_map
         // one non-zero scent value. Keyed by dimension_id to match MAPBUFFER_REGISTRY.
         // Populated by raw_scent_set(); pruned by decay() once all values reach zero.
         // Lets decay() skip the full mapbuffer scan for each dimension.
-        std::map<std::string, std::set<tripoint_abs_sm>> scent_submaps_;
+        std::map<dimension_id, std::set<tripoint_abs_sm>> scent_submaps_;
 
     public:
         scent_map( const game &g, map &m ) : gm( g ), m_( m ) { }
@@ -93,5 +91,4 @@ class scent_map
         /// Silently no-ops for any unloaded submap position.
         auto raw_scent_set( int x, int y, int z, int value ) -> void;
 };
-
 

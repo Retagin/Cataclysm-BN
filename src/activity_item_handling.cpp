@@ -1,41 +1,20 @@
-#include "activity_handlers.h" // IWYU pragma: associated
-
-#include <algorithm>
-#include <cassert>
-#include <cmath>
-#include <cstdlib>
-#include <iterator>
-#include <list>
-#include <memory>
-#include <numeric>
-#include <optional>
-#include <queue>
-#include <set>
-#include <sstream>
-#include <string>
-#include <tuple>
-#include <utility>
-#include <vector>
-#include <ranges>
-
 #include "activity_actor_definitions.h"
+#include "activity_handlers.h" // IWYU pragma: associated
 #include "avatar.h"
 #include "avatar_action.h"
 #include "calendar.h"
-#include "cata_algo.h"
+#include "catalua/consume_callbacks.h"
 #include "character.h"
 #include "character_functions.h"
 #include "clzones.h"
 #include "construction.h"
-#include "construction_group.h"
+#include "craft/construction_group.h"
 #include "construction_partial.h"
 #include "coordinates.h"
 #include "creature.h"
 #include "debug.h"
-#include "drop_token.h"
+#include "item/drop_token.h"
 #include "enums.h"
-#include "field.h"
-#include "field_type.h"
 #include "fire.h"
 #include "flag.h"
 #include "flat_set.h"
@@ -47,46 +26,74 @@
 #include "item.h"
 #include "itype.h"
 #include "iuse.h"
-#include "line.h"
-#include "map.h"
+#include "map/cargo_or_ground.h"
+#include "math/line.h"
+#include "map/field.h"
+#include "map/field_type.h"
+#include "map/map.h"
+#include "map/map_selector.h"
+#include "map/mapdata.h"
+#include "map/reachable_adjacent.h"
+#include "map/submap.h"
+#include "map/utils/map_utils.h"
 #include "map_iterator.h"
-#include "map_selector.h"
-#include "mapdata.h"
 #include "messages.h"
 #include "monster.h"
 #include "mtype.h"
 #include "npc.h"
-#include "output.h"
 #include "options.h"
-#include "overmapbuffer.h"
+#include "output.h"
+#include "overmap/overmapbuffer.h"
 #include "pickup.h"
 #include "pickup_token.h"
 #include "player.h"
 #include "player_activity.h"
-#include "point.h"
+#include "math/point.h"
 #include "requirements.h"
 #include "ret_val.h"
 #include "rng.h"
-#include "stomach.h"
-#include "string_formatter.h"
-#include "string_id.h"
-#include "string_utils.h"
 #include "skill.h"
+#include "item/stomach.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
+#include "utils/string_utils.h"
+#include "takeoff_cost.h"
 #include "translations.h"
 #include "trap.h"
 #include "units.h"
+#include "utils/algo.h"
+#include "utils/scaled_by.h"
 #include "value_ptr.h"
-#include "veh_type.h"
-#include "vehicle.h"
-#include "vehicle_part.h"
-#include "vehicle_selector.h"
-#include "vpart_position.h"
-#include "weather.h"
-#include "map_utils.h"
+#include "vehicle/veh_type.h"
+#include "vehicle/vehicle.h"
+#include "vehicle/vehicle_part.h"
+#include "vehicle/vehicle_selector.h"
+#include "vehicle/vpart_position.h"
+#include "weather/weather.h"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdlib>
+#include <iterator>
+#include <list>
+#include <memory>
+#include <numeric>
+#include <optional>
+#include <queue>
+#include <ranges>
+#include <set>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace views = std::views;
 
 static const activity_id ACT_BUTCHER_FULL( "ACT_BUTCHER_FULL" );
+static const activity_id ACT_DISSECT( "ACT_DISSECT" );
 static const activity_id ACT_CHOP_LOGS( "ACT_CHOP_LOGS" );
 static const activity_id ACT_CHOP_PLANKS( "ACT_CHOP_PLANKS" );
 static const activity_id ACT_CHOP_TREE( "ACT_CHOP_TREE" );
@@ -96,6 +103,7 @@ static const activity_id ACT_FISH( "ACT_FISH" );
 static const activity_id ACT_JACKHAMMER( "ACT_JACKHAMMER" );
 static const activity_id ACT_MOVE_LOOT( "ACT_MOVE_LOOT" );
 static const activity_id ACT_MULTIPLE_BUTCHER( "ACT_MULTIPLE_BUTCHER" );
+static const activity_id ACT_MULTIPLE_DISSECT( "ACT_MULTIPLE_DISSECT" );
 static const activity_id ACT_MULTIPLE_CHOP_PLANKS( "ACT_MULTIPLE_CHOP_PLANKS" );
 static const activity_id ACT_MULTIPLE_CHOP_TREES( "ACT_MULTIPLE_CHOP_TREES" );
 static const activity_id ACT_MULTIPLE_CONSTRUCTION( "ACT_MULTIPLE_CONSTRUCTION" );
@@ -137,6 +145,7 @@ static const zone_type_id zone_type_VEHICLE_REPAIR( "VEHICLE_REPAIR" );
 
 static const quality_id qual_AXE( "AXE" );
 static const quality_id qual_BUTCHER( "BUTCHER" );
+static const quality_id qual_CUT_FINE( "CUT_FINE" );
 static const quality_id qual_DIG( "DIG" );
 static const quality_id qual_FISHING( "FISHING" );
 static const quality_id qual_SAW_M( "SAW_M" );
@@ -176,11 +185,11 @@ static void put_into_vehicle( Character &c, item_drop_reason reason,
         return;
     }
 
-    const tripoint_bub_ms where = veh.bub_part_location( part );
-    map &here = get_map();
-    const std::string ter_name = here.name( where );
-    int fallen_count = 0;
-    bool into_vehicle = false;
+    const auto where = veh.bub_part_location( part );
+    auto &here = get_map();
+    const auto ter_name = here.name( where );
+    auto fallen_count = 0;
+    auto into_vehicle = false;
 
     std::vector<item *> items_copy;
     items_copy.reserve( items.size() );
@@ -195,20 +204,9 @@ static void put_into_vehicle( Character &c, item_drop_reason reason,
         if( !it ) {
             continue;
         }
-        it = veh.add_item( part, std::move( it ) );
-        if( !it ) {
-            into_vehicle = true;
-        } else {
-            if( obj.count_by_charges() ) {
-                // Maybe we can add a few charges in the trunk and the rest on the ground.
-                it = veh.add_charges( part, std::move( it ) );
-                into_vehicle = true;
-            }
-            if( it ) {
-                fallen_count += it->count();
-                here.add_item_or_charges( where, std::move( it ) );
-            }
-        }
+        const auto put = put_in_cargo_or_ground( where, std::move( it ) );
+        into_vehicle = into_vehicle || put.in_cargo > 0;
+        fallen_count += put.on_ground;
         obj.handle_pickup_ownership( c );
     }
 
@@ -329,6 +327,14 @@ static void stash_on_pet( std::vector<detached_ptr<item>> &items, monster &pet,
     }
 }
 
+namespace
+{
+
+/// Returns true when both "Auto notes" and "Auto notes (dropped favorites)" are on.
+auto auto_note_dropped_favorites() -> bool { return get_option<bool>( "AUTO_NOTES" ) && get_option<bool>( "AUTO_NOTES_DROPPED_FAVORITES" ); }
+
+} // namespace
+
 // Helper function to collect names of all favorited items (including contents)
 static auto collect_favorited_item_names( const item &it ) -> std::vector<std::string>
 {
@@ -415,7 +421,7 @@ void drop_on_map( Character &c, item_drop_reason reason,
         }
 
 
-        if( get_option<bool>( "AUTO_NOTES_DROPPED_FAVORITES" ) && it->is_favorite ) {
+        if( auto_note_dropped_favorites() && it->is_favorite ) {
             const tripoint_abs_omt your_pos = c.abs_omt_pos();
             const std::string sprite_prefix = "SPRITE:" + it->typeId().str() + ";";
             if( !get_overmapbuffer( c.get_dimension() ).has_note( your_pos ) ) {
@@ -450,7 +456,7 @@ void drop_on_map( Character &c, item_drop_reason reason,
                 break;
         }
     }
-    if( get_option<bool>( "AUTO_NOTES_DROPPED_FAVORITES" ) ) {
+    if( auto_note_dropped_favorites() ) {
         const tripoint_abs_omt your_pos = c.abs_omt_pos();
 
         auto all_favorited_names = items
@@ -546,7 +552,9 @@ static std::list<pickup::act_item> convert_to_items( Character &p,
                 res.emplace_back( *it, qty, it->obtain_cost( p, qty ) );
             }
         } else {
-            res.emplace_back( *loc, count, p.is_wielding( *loc ) ? 0 : loc->obtain_cost( p ) );
+            const auto cost = p.is_wielding( *loc ) ? 0 : p.is_worn( *loc ) ? takeoff_move_cost :
+                              loc->obtain_cost( p );
+            res.emplace_back( *loc, count, cost );
         }
     }
 
@@ -574,6 +582,25 @@ std::list<act_item> reorder_for_dropping( Character &p, const drop_locations &dr
         return p.is_worn( loc );
     } );
 
+    auto dropping_clothing_ids = std::set<int> {};
+    for( const auto &worn_item : worn ) {
+        const auto clothing_id = worn_item.loc->get_var( "DROP_WITH_CLOTHING_ID", 0 );
+        if( clothing_id > 0 ) {
+            dropping_clothing_ids.insert( clothing_id );
+        }
+    }
+    for( const auto *stack : p.inv_const_slice() ) {
+        for( auto *it : *stack ) {
+            const auto target_id = it->get_var( "DROP_WITH_CLOTHING_TARGET", 0 );
+            if( dropping_clothing_ids.contains( target_id ) &&
+            !std::ranges::any_of( inv, [it]( const act_item & candidate ) {
+            return &*candidate.loc == it;
+        } ) ) {
+                inv.emplace_back( *it, it->count(), 0 );
+            }
+        }
+    }
+
     // Sort inventory items by volume in ascending order
     inv.sort( []( const act_item & first, const act_item & second ) {
         return first.loc->volume() < second.loc->volume();
@@ -587,8 +614,7 @@ std::list<act_item> reorder_for_dropping( Character &p, const drop_locations &dr
             } );
 
             if( iter == worn.end() ) {
-                // TODO: Use a calculated cost
-                worn.emplace_front( *dit, dit->count(), dit->obtain_cost( p ) );
+                worn.emplace_front( *dit, dit->count(), takeoff_move_cost );
             }
         }
     }
@@ -626,12 +652,16 @@ std::list<act_item> reorder_for_dropping( Character &p, const drop_locations &dr
             }
             const std::vector<item *> &inv_stack = *old_inv[i];
             std::ranges::copy_if( inv_stack, std::back_inserter( non_favorite_candidates ),
-            []( const item * const it ) {
-                return !it->is_favorite && it->volume() > 0_ml;
+            [&dropping_clothing_ids]( const auto * const it ) {
+                const auto target_id = it->get_var( "DROP_WITH_CLOTHING_TARGET", 0 );
+                return !it->is_favorite && it->volume() > 0_ml &&
+                       ( target_id <= 0 || dropping_clothing_ids.contains( target_id ) );
             } );
             std::ranges::copy_if( inv_stack, std::back_inserter( favorite_candidates ),
-            []( const item * const it ) {
-                return it->is_favorite && it->volume() > 0_ml;
+            [&dropping_clothing_ids]( const auto * const it ) {
+                const auto target_id = it->get_var( "DROP_WITH_CLOTHING_TARGET", 0 );
+                return it->is_favorite && it->volume() > 0_ml &&
+                       ( target_id <= 0 || dropping_clothing_ids.contains( target_id ) );
             } );
         }
 
@@ -659,6 +689,31 @@ std::list<act_item> reorder_for_dropping( Character &p, const drop_locations &dr
 
     // Cumulatively decreases
     units::volume remaining_dropped_storage = dropped_worn_storage;
+
+    for( auto worn_iter = worn.begin(); worn_iter != worn.end(); ) {
+        const auto clothing_id = worn_iter->loc->get_var( "DROP_WITH_CLOTHING_ID", 0 );
+        if( clothing_id <= 0 || !std::ranges::any_of( inv, [clothing_id]( const act_item & candidate ) {
+        return candidate.loc->get_var( "DROP_WITH_CLOTHING_TARGET", 0 ) == clothing_id;
+        } ) ) {
+            ++worn_iter;
+            continue;
+        }
+
+        const auto clothing_storage = worn_iter->loc->get_storage();
+        res.push_back( *worn_iter );
+        for( auto inv_iter = inv.begin(); inv_iter != inv.end(); ) {
+            if( inv_iter->loc->get_var( "DROP_WITH_CLOTHING_TARGET", 0 ) == clothing_id ) {
+                auto linked_item = *inv_iter;
+                linked_item.consumed_moves = 0;
+                res.push_back( linked_item );
+                inv_iter = inv.erase( inv_iter );
+            } else {
+                ++inv_iter;
+            }
+        }
+        remaining_dropped_storage -= clothing_storage;
+        worn_iter = worn.erase( worn_iter );
+    }
 
     while( !worn.empty() && !inv.empty() ) {
         units::volume front_storage = worn.front().loc->get_storage();
@@ -698,6 +753,7 @@ std::vector<detached_ptr<item>> obtain_and_tokenize_items( player &p, std::list<
     std::vector<detached_ptr<item>> res;
     drop_token_provider &token_provider = drop_token::get_provider();
     item_drop_token last_token = token_provider.make_next( calendar::turn );
+    auto clothing_drop_numbers = std::unordered_map<int, int> {};
     if( items.empty() ) {
         return res;
     }
@@ -714,6 +770,8 @@ std::vector<detached_ptr<item>> obtain_and_tokenize_items( player &p, std::list<
                 items.pop_front();
                 continue;
             }
+            // Refund the takeoff() moves because consumed_moves already has them
+            p.mod_moves( takeoff_move_cost );
         } else if( ait.loc->count_by_charges() ) {
             res.push_back( p.reduce_charges( const_cast<item *>( &*ait.loc ), ait.count ) );
         } else {
@@ -734,9 +792,20 @@ std::vector<detached_ptr<item>> obtain_and_tokenize_items( player &p, std::list<
             last_storage_volume = current_drop.get_storage();
         }
 
+        const auto clothing_id = current_drop.get_var( "DROP_WITH_CLOTHING_ID", 0 );
+        if( clothing_id > 0 ) {
+            clothing_drop_numbers[clothing_id] = current_drop.drop_token->drop_number;
+        }
+        const auto target_id = current_drop.get_var( "DROP_WITH_CLOTHING_TARGET", 0 );
+        const auto target = clothing_drop_numbers.find( target_id );
+        if( target_id > 0 && target != clothing_drop_numbers.end() ) {
+            current_drop.drop_token->parent_number = target->second;
+        }
+
         items.pop_front();
     }
 
+    p.recalculate_enchantment_cache();
     return res;
 }
 
@@ -846,7 +915,8 @@ void stash_activity_actor::do_turn( player_activity &, Character &who )
     }
 }
 
-static double get_capacity_fraction( int capacity, int volume )
+static auto get_capacity_fraction( const units::volume capacity,
+                                   const units::volume volume ) -> double
 {
     // fraction of capacity the item would occupy
     // fr = 1 is for capacity smaller than is size of item
@@ -854,7 +924,7 @@ static double get_capacity_fraction( int capacity, int volume )
     double fr = 1;
 
     if( capacity > volume ) {
-        fr = static_cast<double>( volume ) / capacity;
+        fr = units::to_milliliter<double>( volume ) / units::to_milliliter<double>( capacity );
     }
 
     return fr;
@@ -879,12 +949,9 @@ static int move_cost_inv( const item &it, const tripoint_bub_ms &src, const trip
     const int mc_per_tile = 100;
 
     // only free inventory capacity
-    const int inventory_capacity = units::to_milliliter( g->u.volume_capacity() -
-                                   g->u.volume_carried() );
+    const auto inventory_capacity = g->u.volume_capacity() - g->u.volume_carried();
 
-    const int item_volume = units::to_milliliter( it.volume() );
-
-    const double fr = get_capacity_fraction( inventory_capacity, item_volume );
+    const double fr = get_capacity_fraction( inventory_capacity, it.volume() );
 
     // approximation of movement cost between source and destination
     const int move_cost = mc_per_tile * rl_dist( src, dest ) * fr;
@@ -907,12 +974,7 @@ static int move_cost_cart( const item &it, const tripoint_bub_ms &src, const tri
     // typical flat ground move cost
     const int mc_per_tile = 100;
 
-    // only free cart capacity
-    const int cart_capacity = units::to_milliliter( capacity );
-
-    const int item_volume = units::to_milliliter( it.volume() );
-
-    const double fr = get_capacity_fraction( cart_capacity, item_volume );
+    const double fr = get_capacity_fraction( capacity, it.volume() );
 
     // approximation of movement cost between source and destination
     const int move_cost = mc_per_tile * rl_dist( src, dest ) * fr;
@@ -963,9 +1025,13 @@ static bool vehicle_activity( player &p, const tripoint_bub_ms &src_loc, int vpi
     const vpart_info &vp = veh->part_info( vpindex );
     if( type == 'r' ) {
         const vehicle_part &part = veh->part( vpindex );
-        time_to_take = vp.repair_time( p ) * part.damage() / part.max_damage();
+        time_to_take = std::max( 1, utils::scaled_by( {
+            .total = vp.repair_time( p ),
+            .cur = part.damage(),
+            .max = part.max_damage(),
+        } ) );
     } else if( type == 'o' ) {
-        time_to_take = vp.removal_time( p );
+        time_to_take = std::max( 1, vp.removal_time( p ) );
     }
     p.assign_activity( ACT_VEHICLE, time_to_take, static_cast<int>( type ) );
     // so , NPCs can remove the last part on a position, then there is no vehicle there anymore,
@@ -974,10 +1040,11 @@ static bool vehicle_activity( player &p, const tripoint_bub_ms &src_loc, int vpi
     for( const auto pt : veh->get_points( true ) ) {
         p.activity->coord_set.insert( pt );
     }
+    const auto src_abs = bub_to_abs( src_loc );
     // values[0]
-    p.activity->values.push_back( here.bub_to_abs( src_loc ).x() );
+    p.activity->values.push_back( src_abs.x() );
     // values[1]
-    p.activity->values.push_back( here.bub_to_abs( src_loc ).y() );
+    p.activity->values.push_back( src_abs.y() );
     // values[2]
     p.activity->values.push_back( point_zero.x );
     // values[3]
@@ -990,10 +1057,10 @@ static bool vehicle_activity( player &p, const tripoint_bub_ms &src_loc, int vpi
     p.activity->values.push_back( veh->index_of_part( &veh->part( vpindex ) ) );
     p.activity->str_values.push_back( vp.get_id().str() );
     // values[7]
-    p.activity->values.push_back( here.bub_to_abs( src_loc ).z() );
+    p.activity->values.push_back( src_abs.z() );
     // this would only be used for refilling tasks
     p.activity->targets.emplace_back( );
-    p.activity->placement = here.bub_to_abs( src_loc );
+    p.activity->placement = src_abs;
     p.activity_vehicle_part_index = -1;
     return true;
 }
@@ -1283,6 +1350,7 @@ static bool are_requirements_nearby( const std::vector<tripoint_bub_ms> &loot_sp
         return id == ACT_MULTIPLE_FARM ||
                id == ACT_MULTIPLE_CHOP_PLANKS ||
                id == ACT_MULTIPLE_BUTCHER ||
+               id == ACT_MULTIPLE_DISSECT ||
                id == ACT_VEHICLE_DECONSTRUCTION ||
                id == ACT_VEHICLE_REPAIR ||
                id == ACT_MULTIPLE_CHOP_TREES ||
@@ -1306,7 +1374,7 @@ static bool are_requirements_nearby( const std::vector<tripoint_bub_ms> &loot_sp
             // skip tiles in IGNORE zone and tiles on fire
             // (to prevent taking out wood off the lit brazier)
             // and inaccessible furniture, like filled charcoal kiln
-            if( mgr.has( zone_type_LOOT_IGNORE, here.bub_to_abs( elem ) ) ||
+            if( mgr.has( zone_type_LOOT_IGNORE, bub_to_abs( elem ) ) ||
                 here.dangerous_field_at( elem ) ||
                 !here.can_put_items_ter_furn( elem ) ) {
                 continue;
@@ -1443,11 +1511,11 @@ static void set_activity_failure_message( player &p, const std::string &msg,
     if( msg.empty() ) {
         return;
     }
-    if( npc *guy = p.as_npc() ) {
-        guy->set_suppress_activity_complete_message( true );
-        const std::string existing = guy->peek_activity_failure_message();
+    if( npc *npc_ = p.as_npc() ) {
+        npc_->set_suppress_activity_complete_message( true );
+        const std::string existing = npc_->peek_activity_failure_message();
         if( existing.empty() ) {
-            guy->set_activity_failure_message( msg );
+            npc_->set_activity_failure_message( msg );
         }
     }
     if( notice_sent && !*notice_sent && p.is_avatar() && !msg.empty() ) {
@@ -1482,30 +1550,30 @@ static activity_reason_info can_do_activity_there( const activity_id &act, playe
                                           failure_notice_sent );
             return activity_reason_info::fail( do_activity_reason::NO_ZONE );
         }
-        for( const npc &guy : g->all_npcs() ) {
-            if( &guy == &p ) {
+        for( const npc &npc_ : g->all_npcs() ) {
+            if( &npc_ == &p ) {
                 continue;
             }
             // If the NPC has an activity - make sure they're not duplicating work.
-            tripoint_bub_ms guy_work_spot;
-            if( guy.has_player_activity() && guy.activity->placement != tripoint_abs_ms::min() ) {
-                guy_work_spot = here.abs_to_bub( guy.activity->placement );
+            tripoint_bub_ms work_spot;
+            if( npc_.has_player_activity() && npc_.activity->placement != tripoint_abs_ms::min() ) {
+                work_spot = abs_to_bub( npc_.activity->placement );
             }
             // If their position or intended position or player position/intended position
             // then discount, don't need to move each other out of the way.
-            if( here.abs_to_bub( g->u.activity->placement ) == src_loc ||
-                guy_work_spot == src_loc || guy.bub_pos() == src_loc || ( p.is_npc() &&
+            if( abs_to_bub( g->u.activity->placement ) == src_loc ||
+                work_spot == src_loc || npc_.bub_pos() == src_loc || ( p.is_npc() &&
                         g->u.bub_pos() == src_loc ) ) {
                 set_activity_failure_message( p,
                                               _( "Vehicle work blocked: someone is already working here." ),
                                               failure_notice_sent );
                 return activity_reason_info::fail( do_activity_reason::ALREADY_WORKING );
             }
-            if( guy_work_spot != tripoint_bub_ms::zero() ) {
-                vehicle *other_veh = veh_pointer_or_null( here.veh_at( guy_work_spot ) );
+            if( work_spot != tripoint_bub_ms::zero() ) {
+                vehicle *other_veh = veh_pointer_or_null( here.veh_at( work_spot ) );
                 // working on same vehicle - store the index to check later.
-                if( other_veh && other_veh == veh && guy.activity_vehicle_part_index != -1 ) {
-                    already_working_indexes.push_back( guy.activity_vehicle_part_index );
+                if( other_veh && other_veh == veh && npc_.activity_vehicle_part_index != -1 ) {
+                    already_working_indexes.push_back( npc_.activity_vehicle_part_index );
                 }
             }
             if( g->u.activity_vehicle_part_index != -1 ) {
@@ -1743,6 +1811,25 @@ static activity_reason_info can_do_activity_there( const activity_id &act, playe
         }
         return activity_reason_info::fail( do_activity_reason::NO_ZONE );
     }
+    if( act == ACT_MULTIPLE_DISSECT ) {
+        std::vector<item *> corpses;
+        for( const auto &i : here.i_at( src_loc ) ) {
+            // make sure nobody else is working on that corpse right now
+            if( i->is_corpse() && !i->has_var( "activity_var" ) ) {
+                const mtype corpse = *i->get_mtype();
+                corpses.push_back( i );
+            }
+        }
+        if( !corpses.empty() ) {
+            // Is there a dissecting tool here?
+            if( p.has_quality( qual_CUT_FINE, 1 ) ) {
+                return activity_reason_info::ok( do_activity_reason::NEEDS_CUT_FINE );
+            } else {
+                return activity_reason_info::fail( do_activity_reason::NEEDS_CUT_FINE );
+            }
+        }
+        return activity_reason_info::fail( do_activity_reason::NO_ZONE );
+    }
     if( act == ACT_MULTIPLE_CHOP_PLANKS ) {
         //are there even any logs there?
         for( auto &i : here.i_at( src_loc ) ) {
@@ -1758,14 +1845,14 @@ static activity_reason_info can_do_activity_there( const activity_id &act, playe
         return activity_reason_info::fail( do_activity_reason::NO_ZONE );
     }
     if( act == ACT_TIDY_UP ) {
-        if( mgr.has_near( zone_type_LOOT_UNSORTED, here.bub_to_abs( src_loc ), distance ) ) {
+        if( mgr.has_near( zone_type_LOOT_UNSORTED, bub_to_abs( src_loc ), distance ) ) {
             return activity_reason_info::ok( do_activity_reason::CAN_DO_FETCH );
         }
         return activity_reason_info::fail( do_activity_reason::NO_ZONE );
     }
     if( act == ACT_MULTIPLE_CONSTRUCTION ) {
         zones = mgr.get_zones( zone_type_CONSTRUCTION_BLUEPRINT,
-                               here.bub_to_abs( src_loc ) );
+                               bub_to_abs( src_loc ) );
         const partial_con *part_con = here.partial_con_at( tripoint_bub_ms( src_loc ) );
         std::optional<construction_id> part_con_idx;
         if( part_con ) {
@@ -1787,7 +1874,7 @@ static activity_reason_info can_do_activity_there( const activity_id &act, playe
         }
     } else if( act == ACT_MULTIPLE_FARM ) {
         zones = mgr.get_zones( zone_type_FARM_PLOT,
-                               here.bub_to_abs( src_loc ) );
+                               bub_to_abs( src_loc ) );
         for( const zone_data &zone : zones ) {
             const plot_options &options = dynamic_cast<const plot_options &>( zone.get_options() );
             const itype_id seed = options.get_seed();
@@ -1804,7 +1891,7 @@ static activity_reason_info can_do_activity_there( const activity_id &act, playe
                 }
             } else if( seed.is_valid() &&
                        here.has_flag_ter_or_furn( seed->seed->required_terrain_flag, src_loc ) ) {
-                const auto abs_loc = here.bub_to_abs( src_loc );
+                const auto abs_loc = bub_to_abs( src_loc );
                 if( here.has_items( src_loc ) ) {
                     return activity_reason_info::fail( do_activity_reason::BLOCKING_TILE );
                 } else if( !warm_enough_to_plant( abs_loc ) ) {
@@ -1869,6 +1956,7 @@ static std::vector<std::tuple<tripoint_bub_ms, itype_id, int>> requirements_map(
     const bool pickup_task = p.backlog.front()->id() == ACT_MULTIPLE_FARM ||
                              p.backlog.front()->id() == ACT_MULTIPLE_CHOP_PLANKS ||
                              p.backlog.front()->id() == ACT_MULTIPLE_BUTCHER ||
+                             p.backlog.front()->id() == ACT_MULTIPLE_DISSECT ||
                              p.backlog.front()->id() == ACT_MULTIPLE_CHOP_TREES ||
                              p.backlog.front()->id() == ACT_VEHICLE_DECONSTRUCTION ||
                              p.backlog.front()->id() == ACT_VEHICLE_REPAIR ||
@@ -1881,15 +1969,15 @@ static std::vector<std::tuple<tripoint_bub_ms, itype_id, int>> requirements_map(
     std::vector<tripoint_bub_ms> combined_spots;
     std::map<itype_id, int> total_map;
     map &here = get_map();
-    const tripoint_bub_ms &src_loc = here.abs_to_bub( p.backlog.front()->placement );
+    const auto src_loc = abs_to_bub( p.backlog.front()->placement );
     for( const tripoint_bub_ms &elem : here.points_in_radius( src_loc,
             PICKUP_RANGE - 1 ) ) {
         already_there_spots.push_back( elem );
         combined_spots.push_back( elem );
     }
-    for( const auto &elem : mgr.get_point_set_loot( here.bub_to_abs( p.bub_pos() ), distance,
+    for( const auto &elem : mgr.get_point_set_loot( p.abs_pos(), distance,
             p.is_npc() ) ) {
-        const auto bub_loc = here.abs_to_bub( elem );
+        const auto bub_loc = abs_to_bub( elem );
         // if there is a loot zone that's already near the work spot, we don't want it to be added twice.
         if( std::ranges::find( already_there_spots,
                                bub_loc ) != already_there_spots.end() ) {
@@ -2148,7 +2236,7 @@ static bool construction_activity( player &p, const zone_data * /*zone*/,
     const construction &built_chosen = act_info.con_idx->obj();
     std::vector<detached_ptr<item>> used;
     // create the partial construction struct
-    std::unique_ptr<partial_con> pc = std::make_unique<partial_con>( tripoint_bub_ms( src_loc ) );
+    std::unique_ptr<partial_con> pc = std::make_unique<partial_con>( src_loc, p.get_dimension() );
     pc->id = built_chosen.id;
     pc->counter = 0;
     map &here = get_map();
@@ -2171,7 +2259,7 @@ static bool construction_activity( player &p, const zone_data * /*zone*/,
     }
     p.backlog.emplace_front( std::make_unique<player_activity>( activity_to_restore ) );
     p.assign_activity( std::make_unique<player_activity>( std::make_unique<construction_activity_actor>
-                       ( here.bub_to_abs( src_loc ) ) ) );
+                       ( bub_to_abs( src_loc ) ) ) );
     return true;
 }
 
@@ -2180,17 +2268,17 @@ static bool tidy_activity( player &p, const tripoint_bub_ms &src_loc,
 {
     auto &mgr = zone_manager::get_manager();
     map &here = get_map();
-    auto loot_abspos = here.bub_to_abs( src_loc );
+    auto loot_abspos = bub_to_abs( src_loc );
     tripoint_bub_ms loot_src_lot;
     const auto &zone_src_set = mgr.get_near( zone_type_LOOT_UNSORTED, loot_abspos, distance );
     if( !zone_src_set.empty() ) {
         const auto &zone_src_sorted = get_sorted_tiles_by_distance( loot_abspos, zone_src_set );
         // Find the nearest unsorted zone to dump objects at
         for( auto &src_elem : zone_src_sorted ) {
-            if( !here.can_put_items_ter_furn( here.abs_to_bub( src_elem ) ) ) {
+            if( !here.can_put_items_ter_furn( abs_to_bub( src_elem ) ) ) {
                 continue;
             }
-            loot_src_lot = here.abs_to_bub( src_elem );
+            loot_src_lot = abs_to_bub( src_elem );
             break;
         }
     }
@@ -2206,7 +2294,7 @@ static bool tidy_activity( player &p, const tripoint_bub_ms &src_loc,
         }
     }
     // we are adjacent to an unsorted zone, we came here to just drop items we are carrying
-    if( mgr.has( zone_type_LOOT_UNSORTED, here.bub_to_abs( src_loc ) ) ) {
+    if( mgr.has( zone_type_LOOT_UNSORTED, bub_to_abs( src_loc ) ) ) {
         for( item *inv_elem : p.inv_dump() ) {
             if( inv_elem->has_var( "activity_var" ) ) {
                 inv_elem->erase_var( "activity_var" );
@@ -2222,7 +2310,7 @@ static bool fetch_activity( player &p, const tripoint_bub_ms &src_loc,
                             const activity_id &activity_to_restore, const int distance = ACTIVITY_SEARCH_DISTANCE )
 {
     map &here = get_map();
-    if( !here.can_put_items_ter_furn( here.abs_to_bub( p.backlog.front()->coords.back() ) ) ) {
+    if( !here.can_put_items_ter_furn( abs_to_bub( p.backlog.front()->coords.back() ) ) ) {
         return false;
     }
     const std::vector<std::tuple<tripoint_bub_ms, itype_id, int>> mental_map_2 = requirements_map( p,
@@ -2245,7 +2333,7 @@ static bool fetch_activity( player &p, const tripoint_bub_ms &src_loc,
                 if( std::get<0>( elem ) == src_loc && veh_elem->typeId() == std::get<1>( elem ) ) {
                     if( !p.backlog.empty() && p.backlog.front()->id() == ACT_MULTIPLE_CONSTRUCTION ) {
                         move_item( p, *veh_elem, veh_elem->count_by_charges() ? std::get<2>( elem ) : 1, src_loc,
-                                   here.abs_to_bub( p.backlog.front()->coords.back() ), activity_to_restore );
+                                   abs_to_bub( p.backlog.front()->coords.back() ), activity_to_restore );
                         return true;
                     }
                 }
@@ -2259,7 +2347,7 @@ static bool fetch_activity( player &p, const tripoint_bub_ms &src_loc,
                 // construction/crafting tasks want the required item moved near the work spot.
                 if( !p.backlog.empty() && p.backlog.front()->id() == ACT_MULTIPLE_CONSTRUCTION ) {
                     move_item( p, it, it.count_by_charges() ? std::get<2>( elem ) : 1, src_loc,
-                               here.abs_to_bub( p.backlog.front()->coords.back() ), activity_to_restore );
+                               abs_to_bub( p.backlog.front()->coords.back() ), activity_to_restore );
                     return true;
                     // other tasks want the tool picked up
                 } else if( !p.backlog.empty() && ( p.backlog.front()->id() == ACT_MULTIPLE_FARM ||
@@ -2267,6 +2355,7 @@ static bool fetch_activity( player &p, const tripoint_bub_ms &src_loc,
                                                    p.backlog.front()->id() == ACT_VEHICLE_DECONSTRUCTION ||
                                                    p.backlog.front()->id() == ACT_VEHICLE_REPAIR ||
                                                    p.backlog.front()->id() == ACT_MULTIPLE_BUTCHER ||
+                                                   p.backlog.front()->id() == ACT_MULTIPLE_DISSECT ||
                                                    p.backlog.front()->id() == ACT_MULTIPLE_CHOP_TREES ||
                                                    p.backlog.front()->id() == ACT_MULTIPLE_FISH ||
                                                    p.backlog.front()->id() == ACT_MULTIPLE_MINE ) ) {
@@ -2313,7 +2402,24 @@ static bool butcher_corpse_activity( player &p, const tripoint_bub_ms &src_loc,
             elem->set_var( "activity_var", p.name );
             p.assign_activity( ACT_BUTCHER_FULL, 0, true );
             p.activity->targets.emplace_back( elem );
-            p.activity->placement = here.bub_to_abs( src_loc );
+            p.activity->placement = bub_to_abs( src_loc );
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool dissect_corpse_activity( player &p, const tripoint_bub_ms &src_loc,
+                                     const do_activity_reason &/*reason*/ )
+{
+    map &here = get_map();
+    map_stack items = here.i_at( src_loc );
+    for( auto &elem : items ) {
+        if( elem->is_corpse() && !elem->has_var( "activity_var" ) ) {
+            elem->set_var( "activity_var", p.name );
+            p.assign_activity( ACT_DISSECT, 0, true );
+            p.activity->targets.emplace_back( elem );
+            p.activity->placement = bub_to_abs( src_loc );
             return true;
         }
     }
@@ -2336,12 +2442,56 @@ static bool chop_plank_activity( player &p, const tripoint_bub_ms &src_loc )
             int moves = to_moves<int>( 20_minutes );
             p.add_msg_if_player( _( "You cut the log into planks." ) );
             p.assign_activity( ACT_CHOP_PLANKS, moves, -1 );
-            p.activity->placement = here.bub_to_abs( src_loc );
+            p.activity->placement = bub_to_abs( src_loc );
             return true;
         }
     }
     return false;
 }
+
+namespace
+{
+
+/// Loot zone tiles that one sorter can or cannot walk next to, from one tile.
+/// The sorter can walk to the same tiles after it moves items, so keep the entries until it moves
+/// or starts the next source tile.
+struct sort_reach {
+    /// The sorter and its tile that the entries of reachable belong to.
+    std::pair<character_id, tripoint_abs_ms> key;
+    /// True for a tile that the sorter can walk next to. A tile not searched yet has no entry.
+    std::unordered_map<tripoint_abs_ms, bool> reachable;
+
+    /// Removes the tiles that p cannot walk next to from tiles.
+    /// One route search covers every tile that has no entry yet.
+    auto drop_unreachable( const player &p, std::unordered_set<tripoint_abs_ms> &tiles ) -> void {
+        using namespace std::views;
+        namespace ranges = std::ranges;
+        const auto now = std::pair{ p.getID(), p.abs_pos() };
+        if( key != now ) {
+            key = now;
+            reachable.clear();
+        }
+        const auto fresh = tiles
+        | filter( [&]( const auto & tile ) { return !reachable.contains( tile ); } )
+        | ranges::to<std::unordered_set>();
+        if( !fresh.empty() ) {
+            // The sorter does not drag a grabbed object to the zone. Allow rough terrain.
+            auto settings = p.get_legacy_pathfinding_settings();
+            settings.avoid_rough_terrain = false;
+            const auto found = reachable_adjacent( get_map(), {
+                .from = p.abs_pos(), .targets = fresh, .settings = settings
+            } );
+            for( const auto &tile : fresh ) {
+                reachable.emplace( tile, found.contains( tile ) );
+            }
+        }
+        std::erase_if( tiles, [&]( const auto & tile ) { return !reachable.at( tile ); } );
+    }
+};
+
+auto loot_reach = sort_reach {};
+
+} // namespace
 
 void activity_on_turn_move_loot( player_activity &act, player &p )
 {
@@ -2364,7 +2514,7 @@ void activity_on_turn_move_loot( player_activity &act, player &p )
     int &num_processed = act.values[ 0 ];
 
     map &here = get_map();
-    const auto abspos = here.bub_to_abs( p.bub_pos() );
+    const auto abspos = p.abs_pos();
     auto &mgr = zone_manager::get_manager();
     if( here.check_vehicle_zones( g->get_levz() ) ) {
         mgr.cache_vzones();
@@ -2376,6 +2526,8 @@ void activity_on_turn_move_loot( player_activity &act, player &p )
     }
 
     if( stage == THINK ) {
+        // Search again for each source tile, because the map can change during a pause.
+        loot_reach.reachable.clear();
         //initialize num_processed
         num_processed = 0;
         const auto &src_set = act.coord_set;
@@ -2386,7 +2538,7 @@ void activity_on_turn_move_loot( player_activity &act, player &p )
             act.placement = src;
             act.coord_set.erase( src );
 
-            const auto &src_loc = here.abs_to_bub( src );
+            const auto src_loc = abs_to_bub( src );
             if( !here.inbounds( src_loc ) ) {
                 if( !here.inbounds( p.bub_pos() ) ) {
                     // p is implicitly an NPC that has been moved off the map, so reset the activity
@@ -2471,7 +2623,7 @@ void activity_on_turn_move_loot( player_activity &act, player &p )
     }
     if( stage == DO ) {
         const auto &src = act.placement;
-        const tripoint_bub_ms &src_loc = here.abs_to_bub( src );
+        const auto src_loc = abs_to_bub( src );
 
         bool is_adjacent_or_closer = square_dist( p.bub_pos(), src_loc ) <= 1;
         // before we move any item, check if player is at or
@@ -2527,8 +2679,13 @@ void activity_on_turn_move_loot( player_activity &act, player &p )
                 continue;
             }
 
-            const zone_type_id id = mgr.get_near_zone_type_for_item( thisitem, abspos,
-                                    ACTIVITY_SEARCH_DISTANCE );
+            // Use only the zones that the sorter can walk to.
+            const auto reach = [&]( std::unordered_set<tripoint_abs_ms> &tiles ) {
+                loot_reach.drop_unreachable( p, tiles );
+            };
+            const auto id = mgr.get_near_zone_type_for_item( thisitem, {
+                .where = abspos, .range = ACTIVITY_SEARCH_DISTANCE, .any_z = true, .prune = reach
+            } );
 
             // checks whether the item is already on correct loot zone or not
             // if it is, we can skip such item, if not we move the item to correct pile
@@ -2537,11 +2694,14 @@ void activity_on_turn_move_loot( player_activity &act, player &p )
                 continue;
             }
 
-            const std::unordered_set<tripoint_abs_ms> &dest_set = mgr.get_near( id, abspos,
-                    ACTIVITY_SEARCH_DISTANCE,
-                    &thisitem );
-            for( const auto &dest : dest_set ) {
-                const auto &dest_loc = here.abs_to_bub( dest );
+            auto dests = mgr.get_near( {
+                .type = id, .where = abspos, .range = ACTIVITY_SEARCH_DISTANCE, .it = &thisitem,
+                .any_z = true, .prune = reach
+            } ) | std::ranges::to<std::vector>();
+            // Try zones on the nearest level first.
+            std::ranges::sort( dests, {}, [&]( const auto & dest ) { return std::abs( dest.z() - abspos.z() ); } );
+            for( const auto &dest : dests ) {
+                const auto dest_loc = abs_to_bub( dest );
 
                 //Check destination for cargo part
                 if( const std::optional<vpart_reference> vp = here.veh_at( dest_loc ).part_with_feature( "CARGO",
@@ -2590,8 +2750,8 @@ void activity_on_turn_move_loot( player_activity &act, player &p )
     // If we got here without restarting the activity, it means we're done
     add_msg( m_info, _( "%s sorted out every item possible." ), p.disp_name( false, true ) );
     if( p.is_npc() ) {
-        npc *guy = dynamic_cast<npc *>( &p );
-        guy->revert_after_activity();
+        npc *npc_ = dynamic_cast<npc *>( &p );
+        npc_->revert_after_activity();
     }
     p.activity->set_to_null();
 }
@@ -2640,7 +2800,7 @@ static bool mine_activity( player &p, const tripoint_bub_ms &src_loc )
     }
     p.assign_activity( powered ? ACT_JACKHAMMER : ACT_PICKAXE, moves );
     p.activity->add_tool( chosen_item );
-    p.activity->placement = here.bub_to_abs( src_loc );
+    p.activity->placement = bub_to_abs( src_loc );
     return true;
 
 }
@@ -2660,12 +2820,12 @@ static bool chop_tree_activity( player &p, const tripoint_bub_ms &src_loc )
     if( here.has_flag( flag_TREE, src_loc ) ) {
         p.assign_activity( ACT_CHOP_TREE, moves, -1, p.get_item_position( best_qual ) );
         p.activity->add_tool( best_qual );
-        p.activity->placement = here.bub_to_abs( src_loc );
+        p.activity->placement = bub_to_abs( src_loc );
         return true;
     } else if( ter == t_trunk || ter == t_stump ) {
         p.assign_activity( ACT_CHOP_LOGS, moves, -1, p.get_item_position( best_qual ) );
         p.activity->add_tool( best_qual );
-        p.activity->placement = here.bub_to_abs( src_loc );
+        p.activity->placement = bub_to_abs( src_loc );
         return true;
     }
     return false;
@@ -2674,9 +2834,9 @@ static bool chop_tree_activity( player &p, const tripoint_bub_ms &src_loc )
 static void check_npc_revert( player &p )
 {
     if( p.is_npc() ) {
-        npc *guy = dynamic_cast<npc *>( &p );
-        if( guy ) {
-            guy->revert_after_activity();
+        npc *npc_ = dynamic_cast<npc *>( &p );
+        if( npc_ ) {
+            npc_->revert_after_activity();
         }
     }
 }
@@ -2700,7 +2860,7 @@ static zone_type_id get_zone_for_act( const tripoint_bub_ms &src_loc, const zone
     if( act_id == ACT_MULTIPLE_FARM ) {
         ret = zone_type_FARM_PLOT;
     }
-    if( act_id == ACT_MULTIPLE_BUTCHER ) {
+    if( act_id == ACT_MULTIPLE_BUTCHER  || act_id == ACT_MULTIPLE_DISSECT ) {
         ret = zone_type_LOOT_CORPSE;
     }
     if( act_id == ACT_MULTIPLE_CHOP_PLANKS ) {
@@ -2713,7 +2873,7 @@ static zone_type_id get_zone_for_act( const tripoint_bub_ms &src_loc, const zone
         ret = zone_type_MINING;
     }
     if( src_loc != tripoint_bub_ms::zero() && act_id == ACT_FETCH_REQUIRED ) {
-        const zone_data *zd = mgr.get_zone_at( get_map().bub_to_abs( src_loc ) );
+        const zone_data *zd = mgr.get_zone_at( bub_to_abs( src_loc ) );
         if( zd ) {
             ret = zd->get_type();
         }
@@ -2732,14 +2892,14 @@ static std::unordered_set<tripoint_abs_ms> generic_multi_activity_locations( pla
     zone_manager &mgr = zone_manager::get_manager();
     const auto localpos = p.bub_pos();
     map &here = get_map();
-    const auto abspos = here.bub_to_abs( localpos );
+    const auto abspos = bub_to_abs( localpos );
     if( act_id == ACT_TIDY_UP ) {
         dark_capable = true;
         tripoint_bub_ms unsorted_spot;
         std::unordered_set<tripoint_abs_ms> unsorted_set = mgr.get_near( zone_type_LOOT_UNSORTED, abspos,
                 ACTIVITY_SEARCH_DISTANCE );
         if( !unsorted_set.empty() ) {
-            unsorted_spot = here.abs_to_bub( random_entry( unsorted_set ) );
+            unsorted_spot = abs_to_bub( random_entry( unsorted_set ) );
         }
         bool found_one_point = false;
         bool found_route = true;
@@ -2762,7 +2922,7 @@ static std::unordered_set<tripoint_abs_ms> generic_multi_activity_locations( pla
                 if( stack_elem->has_var( "activity_var" ) && stack_elem->get_var( "activity_var", "" ) == p.name ) {
                     const furn_t &f = here.furn( elem ).obj();
                     if( !f.has_flag( flag_PLANT ) ) {
-                        src_set.insert( here.bub_to_abs( elem ) );
+                        src_set.insert( bub_to_abs( elem ) );
                         found_one_point = true;
                         // only check for a valid path, as that is all that is needed to tidy something up.
                         if( square_dist( p.bub_pos(), elem ) > 1 ) {
@@ -2780,7 +2940,7 @@ static std::unordered_set<tripoint_abs_ms> generic_multi_activity_locations( pla
             for( const item *inv_elem : p.inv_dump() ) {
                 if( inv_elem->has_var( "activity_var" ) ) {
                     // we've gone to tidy up all the things lying around, now tidy up the things we picked up.
-                    src_set.insert( here.bub_to_abs( unsorted_spot ) );
+                    src_set.insert( bub_to_abs( unsorted_spot ) );
                     break;
                 }
             }
@@ -2795,16 +2955,16 @@ static std::unordered_set<tripoint_abs_ms> generic_multi_activity_locations( pla
             for( const tripoint_bub_ms &elem : here.points_in_radius( localpos, ACTIVITY_SEARCH_DISTANCE ) ) {
                 partial_con *pc = here.partial_con_at( tripoint_bub_ms( elem ) );
                 if( pc ) {
-                    src_set.insert( here.bub_to_abs( elem ) );
+                    src_set.insert( bub_to_abs( elem ) );
                 }
             }
             std::erase_if( src_set, [&]( const tripoint_abs_ms & point ) {
                 return mgr.has( zone_type_CONSTRUCTION_IGNORE, point );
             } );
             if( before_filter_count > 0 && src_set.empty() ) {
-                if( npc *guy = p.as_npc() ) {
-                    guy->set_suppress_activity_complete_message( true );
-                    guy->set_activity_failure_message(
+                if( npc *npc_ = p.as_npc() ) {
+                    npc_->set_suppress_activity_complete_message( true );
+                    npc_->set_activity_failure_message(
                         _( "Construction tasks skipped: all targets are inside a Construction: Ignore zone.  Remove that zone or move the blueprint." ) );
                 }
                 p.add_msg_player_or_npc( m_info,
@@ -2824,14 +2984,14 @@ static std::unordered_set<tripoint_abs_ms> generic_multi_activity_locations( pla
                 ACTIVITY_SEARCH_DISTANCE );
         for( const auto &elem : mental_map ) {
             const tripoint_bub_ms &elem_point = std::get<0>( elem );
-            src_set.insert( here.bub_to_abs( elem_point ) );
+            src_set.insert( bub_to_abs( elem_point ) );
         }
     }
     // prune the set to remove tiles that are never gonna work out.
     const bool pre_dark_check = src_set.empty();
     for( auto it2 = src_set.begin(); it2 != src_set.end(); ) {
         // remove dangerous tiles
-        const auto set_pt = here.abs_to_bub( *it2 );
+        const auto set_pt = abs_to_bub( *it2 );
         if( here.dangerous_field_at( set_pt ) ) {
             it2 = src_set.erase( it2 );
             // remove tiles in darkness, if we aren't lit-up ourselves
@@ -2861,9 +3021,9 @@ static std::unordered_set<tripoint_abs_ms> generic_multi_activity_locations( pla
                                       _( "No nearby farm plots are available for this order.  Add a Farm Plot zone to give the order." ) );
     }
     if( act_id == ACT_MULTIPLE_CONSTRUCTION && src_set.empty() ) {
-        if( npc *guy = p.as_npc() ) {
-            guy->set_suppress_activity_complete_message( true );
-            guy->set_activity_failure_message(
+        if( npc *npc_ = p.as_npc() ) {
+            npc_->set_suppress_activity_complete_message( true );
+            npc_->set_activity_failure_message(
                 _( "No construction sites are available.  Add a Construction: Blueprint zone or start a construction to give the order." ) );
         }
         p.add_msg_player_or_npc( m_info,
@@ -2906,7 +3066,7 @@ static requirement_check_result generic_multi_activity_check_requirement( player
 
     map &here = get_map();
     const auto abspos = p.abs_pos();
-    const auto src_abs = here.bub_to_abs( src_loc );
+    const auto src_abs = bub_to_abs( src_loc );
     zone_manager &mgr = zone_manager::get_manager();
 
     bool &can_do_it = act_info.can_do;
@@ -2916,6 +3076,7 @@ static requirement_check_result generic_multi_activity_check_requirement( player
     const bool needs_to_be_in_zone = act_id == ACT_FETCH_REQUIRED ||
                                      act_id == ACT_MULTIPLE_FARM ||
                                      act_id == ACT_MULTIPLE_BUTCHER ||
+                                     act_id == ACT_MULTIPLE_DISSECT ||
                                      act_id == ACT_MULTIPLE_CHOP_PLANKS ||
                                      act_id == ACT_MULTIPLE_CHOP_TREES ||
                                      act_id == ACT_VEHICLE_DECONSTRUCTION ||
@@ -2948,8 +3109,8 @@ static requirement_check_result generic_multi_activity_check_requirement( player
         reason == do_activity_reason::UNKNOWN_ACTIVITY ) {
         // we can discount this tile, the work can't be done.
         if( reason == do_activity_reason::DONT_HAVE_SKILL ) {
-            if( npc *guy = p.as_npc() ) {
-                if( !guy->peek_activity_failure_message().empty() ) {
+            if( npc *npc_ = p.as_npc() ) {
+                if( !npc_->peek_activity_failure_message().empty() ) {
                     return SKIP_LOCATION;
                 }
             }
@@ -3029,6 +3190,7 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                reason == do_activity_reason::NEEDS_CHOPPING ||
                reason == do_activity_reason::NEEDS_BUTCHERING ||
                reason == do_activity_reason::NEEDS_BIG_BUTCHERING ||
+               reason == do_activity_reason::NEEDS_CUT_FINE ||
                reason == do_activity_reason::NEEDS_VEH_DECONST ||
                reason == do_activity_reason::NEEDS_VEH_REPAIR ||
                reason == do_activity_reason::NEEDS_TREE_CHOPPING ||
@@ -3040,7 +3202,7 @@ static requirement_check_result generic_multi_activity_check_requirement( player
         std::vector<tripoint_bub_ms> combined_spots;
         for( const auto &elem : mgr.get_point_set_loot( abspos, ACTIVITY_SEARCH_DISTANCE,
                 p.is_npc() ) ) {
-            const auto bub_loc = here.abs_to_bub( elem );
+            const auto bub_loc = abs_to_bub( elem );
             loot_zone_spots.push_back( bub_loc );
             combined_spots.push_back( bub_loc );
         }
@@ -3085,6 +3247,7 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                    reason == do_activity_reason::NEEDS_CHOPPING ||
                    reason == do_activity_reason::NEEDS_BUTCHERING ||
                    reason == do_activity_reason::NEEDS_BIG_BUTCHERING ||
+                   reason == do_activity_reason::NEEDS_CUT_FINE ||
                    reason == do_activity_reason::NEEDS_TREE_CHOPPING ||
                    reason == do_activity_reason::NEEDS_FISHING ) {
             std::vector<std::vector<item_comp>> requirement_comp_vector;
@@ -3105,7 +3268,8 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                 if( reason == do_activity_reason::NEEDS_BIG_BUTCHERING ) {
                     quality_comp_vector.push_back( std::vector<quality_requirement> { quality_requirement( qual_SAW_M, 1, 1 ), quality_requirement( qual_SAW_W, 1, 1 ) } );
                 }
-
+            } else if( reason == do_activity_reason::NEEDS_CUT_FINE ) {
+                quality_comp_vector.push_back( std::vector<quality_requirement> {quality_requirement( qual_CUT_FINE, 1, 1 )} );
             } else if( reason == do_activity_reason::NEEDS_FISHING ) {
                 quality_comp_vector.push_back( std::vector<quality_requirement> {quality_requirement( qual_FISHING, 1, 1 )} );
             }
@@ -3123,6 +3287,7 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                            reason == do_activity_reason::NEEDS_CHOPPING ||
                            reason == do_activity_reason::NEEDS_BUTCHERING ||
                            reason == do_activity_reason::NEEDS_BIG_BUTCHERING ||
+                           reason == do_activity_reason::NEEDS_CUT_FINE ||
                            reason == do_activity_reason::NEEDS_TREE_CHOPPING ||
                            reason == do_activity_reason::NEEDS_VEH_DECONST ||
                            reason == do_activity_reason::NEEDS_VEH_REPAIR ||
@@ -3147,8 +3312,8 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                                                      farm_plot_name( zone ) )
                                              : _( "The required items are not available to complete this task." );
             if( needs_construction || needs_farming ) {
-                if( npc *guy = p.as_npc() ) {
-                    guy->set_suppress_activity_complete_message( true );
+                if( npc *npc_ = p.as_npc() ) {
+                    npc_->set_suppress_activity_complete_message( true );
                 }
                 auto combined = missing_text;
                 if( !missing_list.empty() ) {
@@ -3160,8 +3325,8 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                     record_farm_failure( combined );
                 }
             } else if( is_vehicle_activity ) {
-                if( npc *guy = p.as_npc() ) {
-                    guy->set_suppress_activity_complete_message( true );
+                if( npc *npc_ = p.as_npc() ) {
+                    npc_->set_suppress_activity_complete_message( true );
                     const std::string missing_list = what_we_need->list_missing();
                     std::string combined =
                         _( "Vehicle work skipped: required components or tools are missing nearby." );
@@ -3188,7 +3353,7 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                     std::vector<tripoint_bub_ms> local_src_set;
                     local_src_set.reserve( src_set.size() );
                     for( const auto &elem : src_set ) {
-                        local_src_set.push_back( here.abs_to_bub( elem ) );
+                        local_src_set.push_back( abs_to_bub( elem ) );
                     }
                     std::vector<tripoint_bub_ms> candidates;
                     for( const auto &point_elem : here.points_in_radius( src_loc, PICKUP_RANGE - 1 ) ) {
@@ -3205,8 +3370,8 @@ static requirement_check_result generic_multi_activity_check_requirement( player
                         check_npc_revert( p );
                         return SKIP_LOCATION;
                     }
-                    act_prev.coords.push_back( here.bub_to_abs( candidates[std::max( 0,
-                                                         static_cast<int>( candidates.size() / 2 ) )] ) );
+                    act_prev.coords.push_back( bub_to_abs( candidates[std::max( 0,
+                                                                     static_cast<int>( candidates.size() / 2 ) )] ) );
                 }
                 act_prev.placement = src;
             }
@@ -3242,7 +3407,7 @@ static bool generic_multi_activity_do( player &p, const activity_id &act_id,
         return false;
     } else if( reason == do_activity_reason::NEEDS_PLANTING ) {
         std::vector<zone_data> zones = mgr.get_zones( zone_type_FARM_PLOT,
-                                       here.bub_to_abs( src_loc ) );
+                                       bub_to_abs( src_loc ) );
         for( const zone_data &zone : zones ) {
             const itype_id seed =
                 dynamic_cast<const plot_options &>( zone.get_options() ).get_seed();
@@ -3269,6 +3434,11 @@ static bool generic_multi_activity_do( player &p, const activity_id &act_id,
     } else if( reason == do_activity_reason::NEEDS_BUTCHERING ||
                reason == do_activity_reason::NEEDS_BIG_BUTCHERING ) {
         if( butcher_corpse_activity( p, src_loc, reason ) ) {
+            p.backlog.emplace_front( std::make_unique<player_activity>( act_id ) );
+            return false;
+        }
+    } else if( reason == do_activity_reason::NEEDS_CUT_FINE ) {
+        if( dissect_corpse_activity( p, src_loc, reason ) ) {
             p.backlog.emplace_front( std::make_unique<player_activity>( act_id ) );
             return false;
         }
@@ -3313,7 +3483,7 @@ static bool generic_multi_activity_do( player &p, const activity_id &act_id,
         p.activity->coord_set.reserve( fishable_locations.size() );
         std::ranges::transform( fishable_locations, std::inserter( p.activity->coord_set,
                                 p.activity->coord_set.end() ),
-        []( const tripoint_bub_ms & pnt ) { return g->m.bub_to_abs( pnt ); } );
+        []( const tripoint_bub_ms & pnt ) { return bub_to_abs( pnt ); } );
         return false;
     } else if( reason == do_activity_reason::NEEDS_MINING ) {
         // if have enough batteries to continue etc.
@@ -3341,7 +3511,7 @@ bool generic_multi_activity_handler( player_activity &act, player &p, bool check
 {
     map &here = get_map();
     zone_manager &mgr = zone_manager::get_manager();
-    const auto abspos = here.bub_to_abs( p.bub_pos() );
+    const auto abspos = p.abs_pos();
     // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
     activity_id activity_to_restore = act.id();
     const bool is_multi_construction = activity_to_restore == ACT_MULTIPLE_CONSTRUCTION;
@@ -3361,7 +3531,7 @@ bool generic_multi_activity_handler( player_activity &act, player &p, bool check
     // or if we need to fetch something first.
     bool failure_notice_sent = false;
     for( const tripoint_abs_ms &src : src_sorted ) {
-        const auto &src_loc = here.abs_to_bub( src );
+        const auto src_loc = abs_to_bub( src );
         if( !here.inbounds( src_loc ) && !check_only ) {
             if( !here.inbounds( p.bub_pos() ) ) {
                 // p is implicitly an NPC that has been moved off the map, so reset the activity
@@ -3493,14 +3663,14 @@ bool generic_multi_activity_handler( player_activity &act, player &p, bool check
         // if we got here, we need to revert otherwise NPC will be stuck in AI Limbo and have a head explosion.
         if( p.backlog.empty() || src_set.empty() ) {
             if( is_multi_construction && !construction_progress ) {
-                if( npc *guy = p.as_npc() ) {
-                    guy->set_suppress_activity_complete_message( true );
-                    const std::string existing = guy->peek_activity_failure_message();
+                if( npc *npc_ = p.as_npc() ) {
+                    npc_->set_suppress_activity_complete_message( true );
+                    const std::string existing = npc_->peek_activity_failure_message();
                     if( existing.empty() ) {
-                        guy->set_activity_failure_message(
+                        npc_->set_activity_failure_message(
                             _( "Construction task ended with no progress.  Check zones and required components." ) );
                     } else {
-                        guy->set_activity_failure_message( existing );
+                        npc_->set_activity_failure_message( existing );
                     }
                 }
             }
@@ -3510,14 +3680,14 @@ bool generic_multi_activity_handler( player_activity &act, player &p, bool check
                 p.assign_activity( ACT_TIDY_UP );
             }
         } else if( is_multi_construction && !construction_progress ) {
-            if( npc *guy = p.as_npc() ) {
-                guy->set_suppress_activity_complete_message( true );
-                const std::string existing = guy->peek_activity_failure_message();
+            if( npc *npc_ = p.as_npc() ) {
+                npc_->set_suppress_activity_complete_message( true );
+                const std::string existing = npc_->peek_activity_failure_message();
                 if( existing.empty() ) {
-                    guy->set_activity_failure_message(
+                    npc_->set_activity_failure_message(
                         _( "Construction task ended with no progress.  Check zones and required components." ) );
                 } else {
-                    guy->set_activity_failure_message( existing );
+                    npc_->set_activity_failure_message( existing );
                 }
             }
         }
@@ -3566,8 +3736,7 @@ static inline bool has_clear_path_to_pickup_items( const tripoint_bub_ms &from,
 static std::optional<tripoint_bub_ms> find_refuel_spot_zone( const tripoint_bub_ms &center )
 {
     const zone_manager &mgr = zone_manager::get_manager();
-    map &here = get_map();
-    const auto center_abs = here.bub_to_abs( center );
+    const auto center_abs = bub_to_abs( center );
 
     const std::unordered_set<tripoint_abs_ms> &tiles_abs_unordered =
         mgr.get_near( zone_type_source_firewood, center_abs, PICKUP_RANGE );
@@ -3575,7 +3744,7 @@ static std::optional<tripoint_bub_ms> find_refuel_spot_zone( const tripoint_bub_
         get_sorted_tiles_by_distance( center_abs, tiles_abs_unordered );
 
     for( const auto &tile_abs : tiles_abs ) {
-        const auto tile = here.abs_to_bub( tile_abs );
+        const auto tile = abs_to_bub( tile_abs );
         if( has_clear_path_to_pickup_items( center, tile ) ) {
             return tile;
         }
@@ -3610,7 +3779,7 @@ bool find_auto_consume( player &p, const consume_type type )
     if( p.has_effect( effect_nausea ) ) {
         return true;
     }
-    const auto pos = p.bub_pos();
+    const auto pos = p.abs_pos();
     map &here = get_map();
     zone_manager &mgr = zone_manager::get_manager();
     const zone_type_id consume_type_zone( type == consume_type::FOOD ? "AUTO_EAT" : "AUTO_DRINK" );
@@ -3625,8 +3794,9 @@ bool find_auto_consume( player &p, const consume_type type )
         {
             return false;
         }
+        const auto values = effective_consume_values( p, comest );
         /* not enjoyable.         */
-        if( p.fun_for( comest ).first < -5 )
+        if( values.fun < -5 )
         {
             return false;
         }
@@ -3636,7 +3806,7 @@ bool find_auto_consume( player &p, const consume_type type )
             return false;
         }
         /* wont eat, e.g cannibal */
-        if( !p.will_eat( comest, false ).success() )
+        if( !p.will_eat( comest, false, values.overrides ).success() )
         {
             return false;
         }
@@ -3646,7 +3816,8 @@ bool find_auto_consume( player &p, const consume_type type )
             return false;
         }
         /* not quenching enough or won't sate auto-eat   */
-        if( ( type == consume_type::DRINK && comest.get_comestible()->quench < 15 ) || ( type == consume_type::FOOD && p.compute_effective_nutrients( comest ).kcal < 1 ) )
+        if( ( type == consume_type::DRINK && values.thirst < 15 ) ||
+            ( type == consume_type::FOOD && values.kcal < 1 ) )
         {
             return false;
         }
@@ -3665,21 +3836,18 @@ bool find_auto_consume( player &p, const consume_type type )
 
     using namespace cata::ranges;
 
-    auto get_spoil = []( const item * a ) { return a->spoilage_sort_order(); };
-
-    std::optional<item *> stalest = mgr.get_near( consume_type_zone, here.bub_to_abs( pos ),
-                                    ACTIVITY_SEARCH_DISTANCE )
-                                    | views::filter( [&]( const auto & loc ) -> bool { return loc.z() == p.bub_pos().z(); } )
-                                    | flat_map( get_items_at )
-                                    | views::filter( ok_to_consume )
-                                    | min_by( get_spoil );
+    auto stalest = mgr.get_near( consume_type_zone, pos, ACTIVITY_SEARCH_DISTANCE )
+                   | views::filter( [&]( const auto & loc ) -> bool { return loc.z() == p.abs_pos().z(); } )
+                   | flat_map( map_funcs::get_items_at )
+                   | views::filter( ok_to_consume )
+                   | min_by( &item::spoilage_sort_order );
     if( !stalest ) {
         return false;
     }
 
     // actually eat
     const auto cost = pickup::cost_to_move_item( p, **stalest );
-    const auto dist = std::max( rl_dist( p.bub_pos(), ( *stalest )->position() ), 1 );
+    const auto dist = std::max( rl_dist( p.abs_pos(), ( *stalest )->abs_pos() ), 1 );
     p.mod_moves( -cost * dist );
 
     item *item_loc = &p.get_consumable_from( **stalest );
@@ -3694,11 +3862,21 @@ bool find_auto_consume( player &p, const consume_type type )
 void try_fuel_fire( player_activity &act, player &p, const bool starting_fire )
 {
     const auto pos = p.bub_pos();
+    auto &here = get_map();
+    const auto lists_fire = []( const submap & sm ) {
+        return std::ranges::any_of( sm.field_cache, [&sm]( const point_sm_ms & tile ) {
+            return sm.get_field( tile ).find_field( fd_fire ) != nullptr;
+        } );
+    };
+    // Skip the search of every tile in range while no submap there lists a fire.
+    if( !starting_fire &&
+        !here.any_submap_in( here.points_in_radius( pos, PICKUP_RANGE ), lists_fire ) ) {
+        return;
+    }
     auto adjacent = closest_points_first( pos, PICKUP_RANGE );
     adjacent.erase( adjacent.begin() );
-    map &here = get_map();
 
-    auto best_fire = starting_fire ? here.abs_to_bub( act.placement ) : find_best_fire( adjacent,
+    auto best_fire = starting_fire ? abs_to_bub( act.placement ) : find_best_fire( adjacent,
                      pos );
 
     if( !best_fire || !here.accessible_items( *best_fire ) ) {
@@ -3741,10 +3919,15 @@ void try_fuel_fire( player_activity &act, player &p, const bool starting_fire )
 
     // We need to move fuel from stash to fire
     map_stack potential_fuel = here.i_at( *refuel_spot );
+    const auto fire_free_volume = here.free_volume( *best_fire );
     item *found = nullptr;
     item *found_tinder = nullptr;
     for( item *&it : potential_fuel ) {
         if( it->made_of( LIQUID ) ) {
+            continue;
+        }
+        // Skip fuel when not even 1 item or charge fits on the fire tile, such as a log for an oven.
+        if( it->charges_per_volume( fire_free_volume ) <= 0 ) {
             continue;
         }
         // If we specifically need tinder to start this fire, grab it the instant it's found and ignore any other fuel
@@ -3774,14 +3957,16 @@ void try_fuel_fire( player_activity &act, player &p, const bool starting_fire )
             break;
         }
     }
+    const auto move_volume = std::min( 250_ml, fire_free_volume );
     // Only use tinder if we didn't find any other valid fuel to use
     if( found ) {
-        const int quantity = std::max( 1, std::min( found->charges, found->charges_per_volume( 250_ml ) ) );
+        const auto quantity = std::max( 1, std::min( found->charges,
+                                        found->charges_per_volume( move_volume ) ) );
         // Note: move_item() handles messages (they're the generic "you drop x")
         move_item( p, *found, quantity, *refuel_spot, *best_fire );
     } else if( found_tinder ) {
-        const int quantity = std::max( 1, std::min( found_tinder->charges,
-                                       found_tinder->charges_per_volume( 250_ml ) ) );
+        const auto quantity = std::max( 1, std::min( found_tinder->charges,
+                                        found_tinder->charges_per_volume( move_volume ) ) );
         move_item( p, *found_tinder, quantity, *refuel_spot, *best_fire );
     }
 }

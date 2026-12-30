@@ -1,34 +1,36 @@
+#include "item/ammo.h"
+#include "item/ammo_effect.h"
+#include "artifact.h"
+#include "avatar.h"
 #include "catalua_bindings.h"
-
-#include <ranges>
-
 #include "catalua_bindings_utils.h"
 #include "catalua_luna.h"
 #include "catalua_luna_doc.h"
-
-#include "artifact.h"
-#include "itype.h"
-#include "mtype.h"
-#include "material.h"
-#include "faction.h"
 #include "character.h"
-#include "martialarts.h"
-#include "relic.h"
-#include "vitamin.h"
-#include "gun_mode.h"
-#include "mod_manager.h"
-#include "ammo_effect.h"
-#include "mongroup.h"
-#include "disease.h"
-#include "skill.h"
-#include "ammo.h"
-#include "flag.h"
-#include "emit.h"
-#include "fault.h"
-#include "recipe.h"
+#include "game/disease.h"
+#include "utils/enum_conversions.h"
 #include "explosion.h"
-#include "enum_conversions.h"
+#include "faction.h"
+#include "item/fault.h"
+#include "flag.h"
+#include "gun_mode.h"
+#include "hsv_color.h"
+#include "itype.h"
+#include "map/emit.h"
+#include "martialarts.h"
+#include "item/material.h"
+#include "mod_manager.h"
+#include "mongroup.h"
+#include "mtype.h"
+#include "recipe.h"
+#include "relic.h"
+#include "skill.h"
 #include "translations.h"
+#include "type_id.h"
+#include "item/vitamin.h"
+
+#include <ranges>
+#include <vector>
 
 namespace
 {
@@ -303,7 +305,7 @@ void reg_item( sol::state &lua )
         sol::usertype<item> ut = luna::new_usertype<item>( lua, luna::no_bases, luna::no_constructor );
 
         luna::set_fx( ut, "get_type", &item::typeId );
-        DOC( "Almost for a corpse." );
+        DOC( "Monster type of a corpse. Null id if the item has none. Use `:obj()` on the id to read its species, flags and other data." );
         luna::set_fx( ut, "get_mtype",
         []( const item & it ) { return it.get_mtype() ? it.get_mtype()->id : mtype_id::NULL_ID(); } );
 
@@ -333,7 +335,7 @@ void reg_item( sol::state &lua )
         SET_FX( erase_var );
         DOC( "Erase all variables" );
         SET_FX( clear_vars );
-        DOC( "Returns all stored item vars as a table" );
+        DOC( "Returns all stored item vars as a table mapping each var name (string) to its raw value (string)." );
         luna::set_fx( ut, "vars_table", []( const item & it, sol::this_state state )
         {
             sol::state_view lua( state );
@@ -345,6 +347,8 @@ void reg_item( sol::state &lua )
         } );
 
         DOC( "Spawns a new item. Same as gapi.create_item " );
+        DOC( "`count` sets the item's charges, not the number of items: exactly one item is created." );
+        DOC( "For stackable (count-by-charges) items such as ammo, `count` is the stack size. For non-stackable items, pass a negative value (e.g. -1), since a positive one is still applied as charges. Tools spawned with a negative value get their default charges." );
         luna::set_fx( ut, "spawn", []( const itype_id & itype, int count )
         {
             return item::spawn( itype, calendar::turn, count );
@@ -400,6 +404,7 @@ void reg_item( sol::state &lua )
         SET_FX( is_tainted );
         SET_FX( is_soft );
         SET_FX( is_reloadable );
+        luna::set_fx( ut, "has_use", []( item & it, std::string use ) { return it.get_use( use ); } );
         DOC( "DEPRECATED: Items are no longer filthy" );
         luna::set_fx( ut, "is_filthy", []() { return false; } );
         SET_FX( is_active );
@@ -407,6 +412,10 @@ void reg_item( sol::state &lua )
 
         SET_FX( activate );
         SET_FX( deactivate );
+        DOC( "Immediately invokes this item's use action at the given map-square position. Returns the charges consumed by the use action." );
+        luna::set_fx( ut, "invoke_at", []( item & it, const tripoint_bub_ms & pos ) -> int {
+            return it.type->invoke( get_avatar(), it, pos );
+        } );
         SET_FX( set_charges );
 
         SET_FX( set_counter );
@@ -415,6 +424,11 @@ void reg_item( sol::state &lua )
         DOC( "Is this item an effective melee weapon for the given damage type?" );
         luna::set_fx( ut, "is_melee", sol::resolve<bool( damage_type ) const>
                       ( &item::is_melee ) );
+
+        DOC( "Gets the weapon category of the item." );
+        luna::set_fx( ut, "weapon_categories", []( const item & it ) -> std::vector<weapon_category_id> {
+            return it.typeId()->weapon_category | std::ranges::to<std::vector>();
+        } );
 
         DOC( "Is this a magazine? (batteries are magazines)" );
         SET_FX( is_magazine );
@@ -454,15 +468,11 @@ void reg_item( sol::state &lua )
         DOC( "Gets the faction id that owns this item" );
         SET_FX( get_owner );
 
-        DOC( "Sets the ownership of this item to a faction" );
-        luna::set_fx( ut, "set_owner",
-                      sol::resolve<void( const faction_id & )>
-                      ( &item::set_owner ) );
-
-        DOC( "Sets the ownership of this item to a character" );
-        luna::set_fx( ut, "set_owner",
-                      sol::resolve<void( const Character & )>
-                      ( &item::set_owner ) );
+        DOC( "Sets the ownership of this item to a faction or character" );
+        luna::set_fx( ut, "set_owner", sol::overload(
+                          sol::resolve<void( const faction_id & )>( &item::set_owner ),
+                          sol::resolve<void( const Character & )>( &item::set_owner )
+                      ) );
 
         SET_FX( get_owner_name );
 
@@ -481,6 +491,12 @@ void reg_item( sol::state &lua )
         DOC( "Removes the additional technique. Doesn't affect originial techniques." );
         luna::set_fx( ut, "remove_technique",
                       sol::resolve<void( const matec_id & )> ( &item::remove_technique ) );
+
+        DOC( "Adds an enchantment to this item" );
+        luna::set_fx( ut, "add_enchantment", sol::overload(
+                          sol::resolve<bool( const enchantment_id & )>( &item::add_enchantment ),
+                          sol::resolve<bool( const enchantment & )>( &item::add_enchantment )
+                      ) );
 
         DOC( "Checks if this item can contain another" );
         luna::set_fx( ut, "can_contain",
@@ -507,6 +523,8 @@ void reg_item( sol::state &lua )
 
         SET_FX( ammo_data );
         SET_FX( ammo_required );
+        DOC( "Whether the item holds enough ammo or charges for `qty` uses. Defaults to 1." );
+        luna::set_fx( ut, "ammo_sufficient", []( const UT_CLASS & it, sol::optional<int> qty ) -> bool { return it.ammo_sufficient( qty.value_or( 1 ) ); } );
         SET_FX( ammo_current );
 
         SET_FX( ammo_consume );
@@ -515,7 +533,9 @@ void reg_item( sol::state &lua )
 
         SET_FX( get_reload_time );
 
-        DOC( "Adds an item(s) to contents" );
+        DOC( "Creates an item with the given id and adds it to contents." );
+        DOC( "`count` sets the item's charges, not the number of items: exactly one item is created." );
+        DOC( "For stackable (count-by-charges) items such as ammo, `count` is the stack size. For non-stackable items, pass a negative value (e.g. -1), since a positive one is still applied as charges. Tools spawned with a negative value get their default charges." );
         SET_FX( add_item_with_id );
 
         DOC( "Checks item contents for a given item id" );
@@ -561,6 +581,10 @@ void reg_item( sol::state &lua )
         luna::set_fx( ut, "set_var_tri", []( UT_CLASS & c, const std::string & name, const tripoint & val )
         {
             c.set_var( name, val );
+        } );
+        luna::set_fx( ut, "set_var_col", []( UT_CLASS & c, const std::string & name, const RGBColor & val )
+        {
+            c.set_var<RGBColor>( name, val );
         } );
         SET_FX( attack_cost );
         SET_FX( stamina_cost );
@@ -681,6 +705,7 @@ void reg_itype( sol::state &lua )
             std::back_inserter( rv ) );
             return rv;
         } );
+        DOC( "Attacks this weapon can perform, keyed by attack id." );
         SET_MEMB_RO( attacks );
         SET_MEMB_RO( countdown_destroy );
         SET_MEMB_RO( countdown_interval );
@@ -698,12 +723,15 @@ void reg_itype( sol::state &lua )
         SET_MEMB_RO( min_dex );
         SET_MEMB_RO( min_int );
         SET_MEMB_RO( min_per );
+        DOC( "Minimum skill levels required to use this item, keyed by skill." );
         SET_MEMB_RO( min_skills );
         SET_MEMB_RO( min_str );
         SET_MEMB_RO( phase );
         luna::set_fx( ut, "price", []( const UT_CLASS & c ) { return c.price.value(); } );
         luna::set_fx( ut, "price_post", []( const UT_CLASS & c ) { return c.price.value(); } );
+        DOC( "Free-form string properties from the item's JSON `properties` field, keyed by property name." );
         SET_MEMB_RO( properties );
+        DOC( "Tool qualities this item provides, mapped to their level." );
         SET_MEMB_RO( qualities );
         SET_MEMB_RO( recipes );
         SET_MEMB_RO( repair );
@@ -762,7 +790,6 @@ void reg_islot( sol::state &lua )
         SET_MEMB_RO( revert_msg );
         SET_MEMB_RO( revert_to );
         SET_MEMB_RO( subtype );
-        SET_MEMB_RO( turns_active );
         SET_MEMB_RO( turns_per_charge );
         SET_MEMB_RO( ups_eff_mult );
         SET_MEMB_RO( ups_recharge_rate );
@@ -1044,6 +1071,9 @@ void reg_islot( sol::state &lua )
         DOC( "Modifies base loudness as provided by the currently loaded ammo" );
         SET_MEMB_RO( loudness );
 
+        DOC( "Modifies projectile speed as provided by the currently loaded ammo" );
+        SET_MEMB_RO( speed );
+
         DOC( "If this uses UPS charges, how many (per shoot), 0 for no UPS charges at all" );
         SET_MEMB_RO( ups_charges );
 
@@ -1131,6 +1161,9 @@ void reg_islot( sol::state &lua )
         DOC( "Modifies base loudness as provided by the currently loaded ammo" );
         SET_MEMB_RO( loudness );
 
+        DOC( "Modifies projectile speed as provided by the currently loaded ammo" );
+        SET_MEMB_RO( speed );
+
         DOC( "How many moves does this gunmod take to install?" );
         SET_MEMB_RO( install_time );
 
@@ -1148,6 +1181,9 @@ void reg_islot( sol::state &lua )
 
         DOC( "Increases gun weight by this many times" );
         SET_MEMB_RO( weight_multiplier );
+
+        DOC( "Increases gun volume by this many times" );
+        SET_MEMB_RO( volume_multiplier );
 
         DOC( "Firing modes added to or replacing those of the base gun" );
         luna::set_fx( ut, "get_mode_modifiers", []( const UT_CLASS & c )
@@ -1176,7 +1212,7 @@ void reg_islot( sol::state &lua )
         DOC( "Modifies base strength required" );
         SET_MEMB_RO( min_str_required_mod );
 
-        DOC( "Additional gunmod slots to add to the gun" );
+        DOC( "Additional gunmod slots to add to the gun. Key is the location (untranslated!), value is the number of extra mods that location can hold." );
         luna::set_fx( ut, "get_added_slots", []( const UT_CLASS & c )
         {
             std::map<std::string, int> ret;
@@ -1285,6 +1321,9 @@ void reg_islot( sol::state &lua )
 
         DOC( "Base loudness of ammo (possibly modified by gun/gunmods)" );
         SET_MEMB_RO( loudness );
+
+        DOC( "Base speed of ammo (possibly modified by gun/gunmods)" );
+        SET_MEMB_RO( speed );
 
         DOC( "Recoil (per shot), roughly equivalent to kinetic energy (in Joules)" );
         SET_MEMB_RO( recoil );
@@ -1398,7 +1437,6 @@ void reg_islot( sol::state &lua )
         SET_MEMB_RO( damage );
         SET_MEMB_RO( dispersion );
         SET_MEMB_RO( range );
-        SET_MEMB_RO( speed );
     }
 #undef UT_CLASS
 

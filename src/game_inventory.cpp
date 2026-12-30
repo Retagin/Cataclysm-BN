@@ -1,5 +1,57 @@
 #include "game_inventory.h"
 
+#include "avatar.h"
+#include "avatar_action.h"
+#include "avatar_functions.h"
+#include "bionics.h"
+#include "calendar.h"
+#include "cata_utility.h"
+#include "catalua/consume_callbacks.h"
+#include "character.h"
+#include "character_functions.h"
+#include "character_martial_arts.h"
+#include "color.h"
+#include "crafting.h"
+#include "cursesdef.h"
+#include "game/damage.h"
+#include "debug.h"
+#include "enums.h"
+#include "examine_item_menu.h"
+#include "flag.h"
+#include "game.h"
+#include "input.h"
+#include "inventory.h"
+#include "inventory_ui.h"
+#include "item.h"
+#include "item_category.h"
+#include "itype.h"
+#include "iuse.h"
+#include "iuse_actor.h"
+#include "map/map.h"
+#include "item/material.h"
+#include "npc.h"
+#include "options.h"
+#include "output.h"
+#include "player.h"
+#include "player_activity.h"
+#include "math/point.h"
+#include "recipe.h"
+#include "craft/recipe_dictionary.h"
+#include "requirements.h"
+#include "ret_val.h"
+#include "salvage.h"
+#include "skill.h"
+#include "item/stomach.h"
+#include "utils/string_formatter.h"
+#include "utils/string_id.h"
+#include "utils/string_utils.h"
+#include "translations.h"
+#include "type_id.h"
+#include "ui_manager.h"
+#include "units.h"
+#include "units/units_utility.h"
+#include "value_ptr.h"
+
 #include <algorithm>
 #include <bitset>
 #include <cmath>
@@ -13,58 +65,6 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-#include "avatar.h"
-#include "avatar_action.h"
-#include "avatar_functions.h"
-#include "bionics.h"
-#include "calendar.h"
-#include "cata_utility.h"
-#include "crafting.h"
-#include "character.h"
-#include "character_functions.h"
-#include "character_martial_arts.h"
-#include "color.h"
-#include "cursesdef.h"
-#include "damage.h"
-#include "debug.h"
-#include "enums.h"
-#include "flag.h"
-#include "examine_item_menu.h"
-#include "game.h"
-#include "input.h"
-#include "inventory.h"
-#include "inventory_ui.h"
-#include "item.h"
-#include "itype.h"
-#include "iuse.h"
-#include "iuse_actor.h"
-#include "item_category.h"
-#include "material.h"
-#include "map.h"
-#include "npc.h"
-#include "options.h"
-#include "output.h"
-#include "player.h"
-#include "player_activity.h"
-#include "point.h"
-#include "recipe.h"
-#include "recipe_dictionary.h"
-#include "requirements.h"
-#include "ret_val.h"
-#include "skill.h"
-#include "stomach.h"
-#include "string_formatter.h"
-#include "string_id.h"
-#include "string_utils.h"
-#include "translations.h"
-#include "type_id.h"
-#include "ui_manager.h"
-#include "units.h"
-#include "units_utility.h"
-#include "value_ptr.h"
-#include "salvage.h"
-#include "inventory_ui.h"
 
 static const activity_id ACT_EAT_MENU( "ACT_EAT_MENU" );
 static const activity_id ACT_CONSUME_FOOD_MENU( "ACT_CONSUME_FOOD_MENU" );
@@ -173,7 +173,7 @@ static item *inv_internal( player &u, const inventory_selector_preset &preset,
                            const std::string &title, int radius,
                            const std::string &none_message,
                            const std::string &hint = std::string(),
-                           bool include_fake_bionics = false )
+                           bool include_fake_items = false )
 {
     inventory_pick_selector inv_s( u, preset );
 
@@ -185,6 +185,8 @@ static item *inv_internal( player &u, const inventory_selector_preset &preset,
     bool init_selection = false;
     std::string init_filter;
     bool has_init_filter = false;
+    auto init_type = itype_id::NULL_ID();
+    bool has_init_type = false;
 
     const std::vector<activity_id> consuming {
         ACT_EAT_MENU,
@@ -201,6 +203,11 @@ static item *inv_internal( player &u, const inventory_selector_preset &preset,
         init_filter = u.activity->str_values[0];
         has_init_filter = true;
     }
+    if( u.has_activity( consuming ) && u.activity->str_values.size() >= 2 &&
+        !u.activity->str_values[1].empty() ) {
+        init_type = itype_id( u.activity->str_values[1] );
+        has_init_type = true;
+    }
 
     do {
         u.inv_restack( );
@@ -209,18 +216,22 @@ static item *inv_internal( player &u, const inventory_selector_preset &preset,
         inv_s.add_character_items( u );
         inv_s.add_nearby_items( radius );
 
-        if( include_fake_bionics ) {
-            inv_s.add_bionics_items( u );
+        if( include_fake_items ) {
+            inv_s.add_fake_items( u );
         }
         if( has_init_filter ) {
             inv_s.set_filter( init_filter );
             has_init_filter = false;
         }
-        // Set position after filter to keep cursor at the right position
-        if( init_selection ) {
-            inv_s.select_position( init_pair );
-            init_selection = false;
+        // Set position after filter to keep cursor at the right position.
+        // Stored types guard against restoring a stale row that now holds another item.
+        if( init_selection && has_init_type ) {
+            inv_s.restore_selection( init_pair, init_type );
+        } else if( has_init_type ) {
+            inv_s.select_item_type( init_type );
         }
+        init_selection = false;
+        has_init_type = false;
 
         if( inv_s.empty() ) {
             const std::string msg = none_message.empty()
@@ -244,6 +255,8 @@ static item *inv_internal( player &u, const inventory_selector_preset &preset,
             u.activity->values.push_back( init_pair.second );
             u.activity->str_values.clear();
             u.activity->str_values.emplace_back( inv_s.get_filter() );
+            u.activity->str_values.emplace_back( location != nullptr ? location->typeId().str() :
+                                                 std::string() );
         }
 
         return location;
@@ -444,7 +457,7 @@ item *game_menus::inv::container_for( avatar &you, const item &liquid, int radiu
         }
 
         if( location.where() == item_location_type::character ) {
-            Character *character = g->critter_at<Character>( location.position() );
+            Character *character = g->critter_at<Character>( location.abs_pos() );
             if( character == nullptr ) {
                 debugmsg( "Invalid location supplied to the liquid filter: no character found." );
                 return false;
@@ -523,16 +536,17 @@ class comestible_inventory_preset : public inventory_selector_preset
         comestible_inventory_preset( const player &p ) : p( p ) {
 
             append_cell( [ &p, this ]( const item * loc ) {
-                const nutrients nutr = p.compute_effective_nutrients( get_consumable_item( loc ) );
-                return good_bad_none( nutr.kcal );
+                return good_bad_none( effective_consume_values( p, get_consumable_item( loc ) ).kcal );
             }, _( "CALORIES" ) );
 
-            append_cell( [ this ]( const item * loc ) {
-                return good_bad_none( get_edible_comestible( loc ).quench );
+            append_cell( [ &p, this ]( const item * loc ) {
+                const item &food = get_consumable_item( loc );
+                return good_bad_none( p.can_eat( food ).success()
+                                      ? effective_consume_values( p, food ).thirst : 0 );
             }, _( "QUENCH" ) );
 
             append_cell( [ &p, this ]( const item * loc ) {
-                const int consume_fun = p.fun_for( get_consumable_item( loc ) ).first;
+                const int consume_fun = effective_consume_values( p, get_consumable_item( loc ) ).fun;
                 if( consume_fun < 0 && p.has_active_bionic( bio_taste_blocker ) &&
                     p.get_power_level() > units::from_kilojoule( -consume_fun ) ) {
                     return string_format( "<color_light_gray>[%d]</color>", consume_fun );
@@ -628,9 +642,9 @@ class comestible_inventory_preset : public inventory_selector_preset
 
         std::string get_denial( const item *loc ) const override {
             const item &med = !( *loc ).is_container_empty() && ( *loc ).get_contained().is_medication() &&
-                              ( *loc ).get_contained().type->has_use() ? ( *loc ).get_contained() : *loc;
+                              ( *loc ).get_contained().has_use() ? ( *loc ).get_contained() : *loc;
 
-            if( loc->made_of( LIQUID ) && !g->m.has_flag( flag_LIQUIDCONT, loc->position() ) ) {
+            if( loc->made_of( LIQUID ) && !g->m.has_flag( flag_LIQUIDCONT, loc->bub_pos() ) ) {
                 return _( "Can't drink spilt liquids" );
             }
 
@@ -802,7 +816,7 @@ item *game_menus::inv::consume_food( player &p )
     }
 
     return inv_internal( p, comestible_filtered_inventory_preset( p, []( const item & it ) {
-        return ( it.is_comestible() && it.get_comestible()->comesttype == "FOOD" ) ||
+        return !it.is_comestible() || it.get_comestible()->comesttype == "FOOD" ||
                it.has_flag( flag_USE_EAT_VERB );
     } ),
     _( "Consume food" ), 1,
@@ -846,7 +860,7 @@ class activatable_inventory_preset : public pickup_inventory_preset
             if( get_option<bool>( "INV_USE_ACTION_NAMES" ) ) {
                 append_cell( [ this ]( const item * loc ) {
                     const item &it = !( *loc ).is_container_empty() && ( *loc ).get_contained().is_medication() &&
-                                     ( *loc ).get_contained().type->has_use() ? ( *loc ).get_contained() : *loc;
+                                     ( *loc ).get_contained().has_use() ? ( *loc ).get_contained() : *loc;
                     return string_format( "<color_light_green>%s</color>", get_action_name( it ) );
                 }, _( "ACTION" ) );
             }
@@ -854,15 +868,15 @@ class activatable_inventory_preset : public pickup_inventory_preset
 
         bool is_shown( const item *loc ) const override {
             if( !( *loc ).is_container_empty() && ( *loc ).get_contained().is_medication() &&
-                ( *loc ).get_contained().type->has_use() ) {
+                ( *loc ).get_contained().has_use() ) {
                 return true;
             }
-            return loc->type->has_use();
+            return loc->has_use();
         }
 
         std::string get_denial( const item *loc ) const override {
             const item &it = !( *loc ).is_container_empty() && ( *loc ).get_contained().is_medication() &&
-                             ( *loc ).get_contained().type->has_use() ? ( *loc ).get_contained() : *loc;
+                             ( *loc ).get_contained().has_use() ? ( *loc ).get_contained() : *loc;
             const auto &uses = it.type->use_methods;
 
             if( uses.size() == 1 ) {
@@ -993,6 +1007,9 @@ class read_inventory_preset final: public inventory_selector_preset
             const std::string unknown = _( "<color_dark_gray>?</color>" );
 
             append_cell( [ this, &p ]( const item * loc ) -> std::string {
+                if( !loc->is_book() ) {
+                    return std::string();
+                }
                 if( loc->type->can_use( "MA_MANUAL" ) ) {
                     return _( "martial arts" );
                 }
@@ -1017,16 +1034,25 @@ class read_inventory_preset final: public inventory_selector_preset
             }, _( "TRAINS (CURRENT)" ), unknown );
 
             append_cell( [ this ]( const item * loc ) -> std::string {
+                if( !loc->is_book() ) {
+                    return std::string();
+                }
                 const islot_book &book = get_book( loc );
                 const int unlearned = book.recipes.size() - get_known_recipes( book );
 
                 return unlearned > 0 ? std::to_string( unlearned ) : std::string();
             }, _( "RECIPES" ), unknown );
             append_cell( [ &p ]( const item * loc ) -> std::string {
+                if( !loc->is_book() ) {
+                    return std::string();
+                }
                 return good_bad_none( character_funcs::get_book_fun_for( p, *loc ) );
             }, _( "FUN" ), unknown );
 
             append_cell( [ this, &p, unknown ]( const item * loc ) -> std::string {
+                if( !loc->is_book() ) {
+                    return std::string();
+                }
                 std::vector<std::string> dummy;
 
                 // This is terrible and needs to be removed asap when this entire file is refactored
@@ -1067,10 +1093,14 @@ class read_inventory_preset final: public inventory_selector_preset
         }
 
         bool is_shown( const item *loc ) const override {
-            return loc->is_book();
+            return loc->is_book() ||
+                   ( p.is_player() && loc->type->can_use( "reveal_map" ) );
         }
 
         std::string get_denial( const item *loc ) const override {
+            if( loc->type->can_use( "reveal_map" ) ) {
+                return std::string();
+            }
             // This is terrible and needs to be removed asap when this entire file is refactored
             // to use the new avatar class
             const avatar *u = p.as_avatar();
@@ -1095,13 +1125,22 @@ class read_inventory_preset final: public inventory_selector_preset
 
         /** Splits books into groups: Unknown, CanTrainSkill, CanNotTrainSkillAnymore, ForFun.
         * 1. Unknown sorted by default algorithm.
-        * 2. CanTrainSkill grouped by skill and sorted by time to read
+        * 2. CanTrainSkill grouped by skill and sorted by level, then by time to read
         *    because player probably wants to level up certain skill faster.
-        * 3. CanNotTrainSkillAnymore grouped by skill.
+        * 3. CanNotTrainSkillAnymore grouped by skill and sorted by level.
         * 4. ForFun sorted to make most fun books first.
         */
         bool sort_compare( const inventory_entry &lhs, const inventory_entry &rhs ) const override {
             const bool base_sort = inventory_selector_preset::sort_compare( lhs, rhs );
+
+            const bool lhs_book = lhs.any_item()->is_book();
+            const bool rhs_book = rhs.any_item()->is_book();
+            if( lhs_book != rhs_book ) {
+                return lhs_book;
+            }
+            if( !lhs_book ) {
+                return base_sort;
+            }
 
             // Player doesn't really interested if NPC knows about book.
             if( p.is_avatar() ) {
@@ -1132,10 +1171,12 @@ class read_inventory_preset final: public inventory_selector_preset
                     bool can_still_learn = false;
                     bool is_learnable_already = true;
                     int time_to_levelup = 0;
+                    int level = 0;
                     int fun = 0;
 
                     book_info( const islot_book &book, const player &p ):
                         time_to_levelup( book.time ),
+                        level( book.level ),
                         fun( book.fun ),
                         book( book ) {
                         if( book.martial_art ) {
@@ -1187,18 +1228,20 @@ class read_inventory_preset final: public inventory_selector_preset
                 const auto a = std::make_tuple(
                                    skill_a,
                                    info_a.is_learnable_already ? 0 : 1,
+                                   info_a.level,
                                    info_a.time_to_levelup
                                );
                 const auto b = std::make_tuple(
                                    skill_b,
                                    info_b.is_learnable_already ? 0 : 1,
+                                   info_b.level,
                                    info_b.time_to_levelup
                                );
                 return ( a == b ) ? base_sort : ( a < b );
             }
 
             if( skill_a == skill_b ) {
-                return base_sort;
+                return ( info_a.level == info_b.level ) ? base_sort : info_a.level < info_b.level;
             }
             return skill_a < skill_b;
         }
@@ -1499,20 +1542,14 @@ class repair_inventory_preset: public inventory_selector_preset
                                  player &character ) :
             actor( actor ), main_tool( main_tool ), character( character ) {
             append_cell( [ this, actor, &character ]( const item * loc ) {
-                const auto comp_needed = std::max<int>( 1,
-                                                        std::ceil( loc->volume() / 250_ml * actor->cost_scaling ) );
-                auto valid_entries = std::set<material_id> {};
-                std::ranges::for_each( actor->materials, [ &valid_entries, &loc ]( const auto & mat ) {
-                    if( loc->made_of( mat ) ) {
-                        valid_entries.emplace( mat );
-                    }
-                } );
+                int comp_needed = actor->get_material_amt_needed( *loc, true );
+                auto valid_entries = actor->get_valid_materials( *loc );
 
                 const auto &crafting_inv = character.crafting_inventory();
                 auto listed_components = std::set<itype_id> {};
                 auto material_list = std::vector<std::string> {};
                 std::ranges::for_each( valid_entries, [ this, &listed_components, &material_list, &crafting_inv,
-                      &comp_needed ]( const auto & entry ) {
+                      comp_needed ]( const auto & entry ) {
                     const auto &component_id = entry.obj().repaired_with();
                     if( listed_components.contains( component_id ) ) {
                         return;
@@ -1532,6 +1569,11 @@ class repair_inventory_preset: public inventory_selector_preset
                 return ret;
             }, _( "MATERIALS AVAILABLE" ) );
 
+            append_cell( [ actor ]( const item * loc ) {
+                const auto amt = actor->get_material_amt_needed( *loc, true );
+                return string_format( _( "%d" ), amt );
+            }, _( "NEED" ) );
+
             append_cell( [ this ]( const item * loc ) {
                 const auto chance = get_cached_repair_chance( *loc );
                 return colorize( string_format( "%0.1f%%", 100.0f * chance.first ),
@@ -1547,7 +1589,10 @@ class repair_inventory_preset: public inventory_selector_preset
         }
 
         bool is_shown( const item *loc ) const override {
-            return loc->made_of_any( actor->materials ) && !loc->count_by_charges() && !loc->is_firearm() &&
+            return loc->made_of_any( actor->materials ) && ( !loc->count_by_charges() ||
+                    loc->is_stackable() ) && ( loc->damage() > -1 ||
+                                               ( loc->has_flag( flag_VARSIZE ) && !loc->has_flag( flag_FIT ) ) ) && !loc->count_by_charges() &&
+                   !loc->is_firearm() && !loc->has_flag( flag_NO_REPAIR ) &&
                    &*loc != main_tool;
         }
 

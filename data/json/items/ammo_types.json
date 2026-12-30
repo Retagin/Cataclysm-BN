@@ -74,7 +74,7 @@
   {
     "type": "ammunition_type",
     "id": "shot",
-    "name": "shot",
+    "name": "12 gauge shot",
     "default": "shot_00"
   },
   {
@@ -398,6 +398,12 @@
   },
   {
     "type": "ammunition_type",
+    "id": "coal",
+    "name": "coal",
+    "default": "coal_lump"
+  },
+  {
+    "type": "ammunition_type",
     "id": "cac2powder",
     "name": "powdered calcium carbide premix",
     "default": "cac2powder"
@@ -548,6 +554,12 @@
   },
   {
     "type": "ammunition_type",
+    "id": "hellfire",
+    "name": "Hellfire missile",
+    "default": "hellfire_heat"
+  },
+  {
+    "type": "ammunition_type",
     "id": "unfinished_char",
     "name": "semi-charred fuel",
     "default": "unfinished_charcoal"
@@ -575,6 +587,12 @@
     "id": "milk_raw",
     "name": "raw milk",
     "default": "milk_raw"
+  },
+  {
+    "type": "ammunition_type",
+    "id": "fungus_milk_raw",
+    "name": "raw fungal milk",
+    "default": "fungus_milk_raw"
   },
   {
     "type": "ammunition_type",
@@ -629,6 +647,18 @@
     "type": "ammunition_type",
     "name": "acid",
     "default": "acid"
+  },
+  {
+    "id": "lubricant",
+    "type": "ammunition_type",
+    "name": "lubricant",
+    "default": "industrial_lubricant"
+  },
+  {
+    "id": "glue",
+    "type": "ammunition_type",
+    "name": "glue",
+    "default": "superglue"
   },
   {
     "type": "ammunition_type",
